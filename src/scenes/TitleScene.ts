@@ -1,7 +1,7 @@
 import * as Phaser from 'phaser';
 import { SCREEN } from '../config/balance';
 import { COLORS } from '../config/theme';
-import { addButton } from '../ui/Button';
+import { Button } from '../ui/Button';
 import { addText, setupCamera } from '../ui/view';
 
 const CENTER_X = SCREEN.width / 2;
@@ -24,7 +24,14 @@ export class TitleScene extends Phaser.Scene {
       16,
       COLORS.subText,
     );
-    addButton(this, CENTER_X, 460, 200, 60, '시작', () => this.scene.start('Game'));
+    new Button(this, {
+      x: CENTER_X,
+      y: 460,
+      width: 200,
+      height: 60,
+      label: '시작',
+      onClick: () => this.scene.start('Game'),
+    });
   }
 
   private drawDiamond(x: number, y: number): void {

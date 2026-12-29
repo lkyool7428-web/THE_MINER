@@ -2,10 +2,8 @@ import * as Phaser from 'phaser';
 import { SCREEN, type Material } from '../config/balance';
 import { COLORS, HUD, MATERIAL_COLORS } from '../config/theme';
 import type { MiningState } from '../core/mining';
-import { MATERIAL_NAMES } from './labels';
+import { MATERIAL_NAMES, MATERIALS } from './labels';
 import { addText } from './view';
-
-const MATERIALS: readonly Material[] = ['stone', 'silver', 'gold'];
 
 /** 화면 위쪽의 깊이와 재료 개수 */
 export class Hud {

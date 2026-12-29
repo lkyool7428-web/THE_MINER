@@ -8,6 +8,7 @@ import {
   type GearTier,
   type Material,
 } from '../config/balance';
+import { createGear, wearGear, type Gear, type Materials, type WearResult } from './gear';
 import type { Rng } from './rng';
 
 export type BlockKind = 'soil' | Material;
@@ -22,18 +23,21 @@ export interface MiningState {
   /** 지금까지 내려간 깊이(m). 바로 아래 블록의 깊이이기도 하다 */
   depth: number;
   block: Block;
-  pickaxe: GearTier;
-  readonly materials: Record<Material, number>;
+  readonly gear: Gear;
+  readonly materials: Materials;
 }
 
-export type HitResult =
-  | { readonly broken: false }
-  | {
-      readonly broken: true;
-      readonly kind: BlockKind;
-      /** 얻은 재료 개수. 흙이거나 곡괭이 등급이 부족하면 0 */
-      readonly gained: number;
-    };
+export interface BrokenBlock {
+  readonly kind: BlockKind;
+  /** 얻은 재료 개수. 흙이거나 곡괭이 등급이 부족하면 0 */
+  readonly gained: number;
+}
+
+export interface HitResult {
+  /** 이번 타격으로 깨진 블록. 아직 안 깨졌으면 null */
+  readonly broken: BrokenBlock | null;
+  readonly pickaxeWear: WearResult;
+}
 
 const ORE_ORDER: readonly Material[] = ['stone', 'silver', 'gold'];
 
@@ -75,7 +79,7 @@ export function createMiningState(rng: Rng): MiningState {
   return {
     depth: 0,
     block: createBlock(0, rng),
-    pickaxe: 'basic',
+    gear: createGear(),
     materials: { stone: 0, silver: 0, gold: 0 },
   };
 }
@@ -83,16 +87,20 @@ export function createMiningState(rng: Rng): MiningState {
 /** 바로 아래 블록을 1회 때린다. 부서지면 1m 내려가고 다음 블록이 나온다 */
 export function hitBlock(state: MiningState, rng: Rng): HitResult {
   const { block } = state;
-  block.hp = Math.max(0, block.hp - PICKAXES[state.pickaxe].power);
-  if (block.hp > 0) return { broken: false };
+  // 이번 타격으로 곡괭이가 부서져도 힘과 재료 획득은 때린 순간의 등급을 따른다
+  const { tier } = state.gear.pickaxe;
+  const pickaxeWear = wearGear(state.gear, 'pickaxe');
+
+  block.hp = Math.max(0, block.hp - PICKAXES[tier].power);
+  if (block.hp > 0) return { broken: null, pickaxeWear };
 
   const { kind } = block;
   let gained = 0;
-  if (kind !== 'soil' && canCollect(state.pickaxe, kind)) {
+  if (kind !== 'soil' && canCollect(tier, kind)) {
     gained = MATERIALS_PER_ORE;
     state.materials[kind] += gained;
   }
   state.depth += 1;
   state.block = createBlock(state.depth, rng);
-  return { broken: true, kind, gained };
+  return { broken: { kind, gained }, pickaxeWear };
 }

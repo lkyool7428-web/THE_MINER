@@ -6,18 +6,19 @@ import {
   hitBlock,
   rollBlockKind,
   type BlockKind,
-  type MiningState,
 } from '../src/core/mining';
+import type { GearTier } from '../src/config/balance';
+import { getMaxDurability } from '../src/core/gear';
 import { createRng, type Rng } from '../src/core/rng';
 
 /** 항상 같은 값을 돌려주는 난수. 원하는 블록이 나오게 할 때 쓴다 */
 const fixed = (value: number): Rng => () => value;
 const SOIL = fixed(0.99);
 
-function stateWithBlock(kind: BlockKind, pickaxe: MiningState['pickaxe'] = 'basic') {
+function stateWithBlock(kind: BlockKind, pickaxe: GearTier = 'basic') {
   const state = createMiningState(SOIL);
   state.block = { kind, hp: 1, maxHp: 1 };
-  state.pickaxe = pickaxe;
+  state.gear.pickaxe = { tier: pickaxe, durability: getMaxDurability('pickaxe', pickaxe) };
   return state;
 }
 
@@ -73,10 +74,10 @@ describe('광석 확률', () => {
 describe('채굴', () => {
   it('나무 곡괭이로 첫 블록을 세 번 때리면 1m 내려간다', () => {
     const state = createMiningState(SOIL);
-    expect(hitBlock(state, SOIL)).toEqual({ broken: false });
-    expect(hitBlock(state, SOIL)).toEqual({ broken: false });
+    expect(hitBlock(state, SOIL).broken).toBeNull();
+    expect(hitBlock(state, SOIL).broken).toBeNull();
     expect(state.depth).toBe(0);
-    expect(hitBlock(state, SOIL)).toEqual({ broken: true, kind: 'soil', gained: 0 });
+    expect(hitBlock(state, SOIL).broken).toEqual({ kind: 'soil', gained: 0 });
     expect(state.depth).toBe(1);
     expect(state.block.hp).toBe(3);
   });
@@ -90,7 +91,7 @@ describe('채굴', () => {
 
   it('돌 블록을 깨면 돌 2개를 얻는다', () => {
     const state = stateWithBlock('stone');
-    expect(hitBlock(state, SOIL)).toEqual({ broken: true, kind: 'stone', gained: 2 });
+    expect(hitBlock(state, SOIL).broken).toEqual({ kind: 'stone', gained: 2 });
     expect(state.materials).toEqual({ stone: 2, silver: 0, gold: 0 });
   });
 
@@ -98,7 +99,7 @@ describe('채굴', () => {
     '나무 곡괭이로 %s 블록을 깨면 내려가지만 재료는 없다',
     (kind) => {
       const state = stateWithBlock(kind);
-      expect(hitBlock(state, SOIL)).toEqual({ broken: true, kind, gained: 0 });
+      expect(hitBlock(state, SOIL).broken).toEqual({ kind, gained: 0 });
       expect(state.depth).toBe(1);
       expect(state.materials).toEqual({ stone: 0, silver: 0, gold: 0 });
     },
@@ -109,5 +110,35 @@ describe('채굴', () => {
     expect(canCollect('stone', 'silver')).toBe(true);
     expect(canCollect('stone', 'gold')).toBe(false);
     expect(canCollect('silver', 'gold')).toBe(true);
+  });
+
+  it('돌 곡괭이로는 은을 얻지만 금은 얻지 못하고, 은 곡괭이로는 금을 얻는다', () => {
+    expect(hitBlock(stateWithBlock('silver', 'stone'), SOIL).broken?.gained).toBe(2);
+    expect(hitBlock(stateWithBlock('gold', 'stone'), SOIL).broken?.gained).toBe(0);
+    expect(hitBlock(stateWithBlock('gold', 'silver'), SOIL).broken?.gained).toBe(2);
+  });
+
+  it('곡괭이 등급이 높으면 블록 체력이 더 많이 줄어든다', () => {
+    const state = stateWithBlock('soil', 'gold');
+    state.block = { kind: 'soil', hp: 20, maxHp: 20 };
+    hitBlock(state, SOIL);
+    expect(state.block.hp).toBe(13);
+  });
+
+  it('때릴 때마다 곡괭이 내구도가 1 줄고, 칼과 갑옷은 그대로다', () => {
+    const state = stateWithBlock('soil', 'stone');
+    const { sword, armor } = structuredClone(state.gear);
+    hitBlock(state, SOIL);
+    expect(state.gear.pickaxe.durability).toBe(199);
+    expect(state.gear.sword).toEqual(sword);
+    expect(state.gear.armor).toEqual(armor);
+  });
+
+  it('마지막 내구도로 깬 블록은 부서지기 전 등급으로 재료를 얻는다', () => {
+    const state = stateWithBlock('silver', 'stone');
+    state.gear.pickaxe.durability = 1;
+    const result = hitBlock(state, SOIL);
+    expect(result.broken?.gained).toBe(2);
+    expect(result.pickaxeWear.brokeTo).toBe('basic');
   });
 });

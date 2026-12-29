@@ -1,4 +1,4 @@
-import type { Material } from './balance';
+import type { GearTier, Material } from './balance';
 
 // 화면 표시용 값(색, 위치, 연출 시간). 게임 규칙 수치는 balance.ts에 둔다.
 
@@ -21,6 +21,11 @@ export const COLORS = {
   hpFill: 0x80ed99,
   button: 0x2f80ed,
   buttonPressed: 0x1c5fb8,
+  buttonDisabled: 0x4a4038,
+  panel: 0x2b1d14,
+  panelEdge: 0x8a6a50,
+  dim: 0x000000,
+  hpLow: 0xff5a4f,
   diamond: 0x3fa9ff,
   diamondLight: 0xa8dcff,
   skin: 0xf2c9a1,
@@ -32,12 +37,19 @@ export const COLORS = {
   text: '#ffffff',
   subText: '#d8c7b8',
   warnText: '#ffd166',
+  dangerText: '#ff8a80',
+  disabledText: '#b5a99e',
 } as const;
 
 export const MATERIAL_COLORS: Readonly<Record<Material, number>> = {
   stone: 0x9aa0a6,
   silver: 0xe3ebf3,
   gold: 0xffc21a,
+};
+
+export const PICKAXE_HEAD_COLORS: Readonly<Record<GearTier, number>> = {
+  basic: COLORS.pickHead,
+  ...MATERIAL_COLORS,
 };
 
 export const HUD = {
@@ -60,4 +72,32 @@ export const WORLD = {
   popupMs: 800,
   popupRise: 50,
   popupY: 270,
+} as const;
+
+/** 화면 아래쪽의 장비 상태와 제작 버튼 */
+export const GEAR_BAR = {
+  top: 544,
+  firstX: 48,
+  gap: 88,
+  nameY: 566,
+  barY: 590,
+  barWidth: 72,
+  barHeight: 8,
+  valueY: 612,
+  button: { x: 312, y: 592, width: 76, height: 64 },
+} as const;
+
+export const NOTICE = { y: 150, rise: 16, ms: 1800 } as const;
+
+export const CRAFT_WINDOW = {
+  dimAlpha: 0.65,
+  top: 36,
+  width: 344,
+  height: 568,
+  titleY: 62,
+  materialsY: 94,
+  firstRowY: 124,
+  rowGap: 132,
+  cell: { offsetY: 60, width: 106, height: 86, gap: 112, fontSize: 13 },
+  close: { y: 562, width: 160, height: 52 },
 } as const;

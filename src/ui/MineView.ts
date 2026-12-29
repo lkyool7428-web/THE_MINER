@@ -1,8 +1,8 @@
 import * as Phaser from 'phaser';
 import { SCREEN } from '../config/balance';
-import { COLORS, MATERIAL_COLORS, WORLD } from '../config/theme';
+import { COLORS, MATERIAL_COLORS, PICKAXE_HEAD_COLORS, WORLD } from '../config/theme';
 import type { MiningState } from '../core/mining';
-import { addText } from './view';
+import { FloatingText } from './FloatingText';
 
 const CENTER_X = SCREEN.width / 2;
 const SIZE = WORLD.blockSize;
@@ -46,7 +46,8 @@ export class MineView {
   private readonly block: Phaser.GameObjects.Graphics;
   private readonly hpFill: Phaser.GameObjects.Rectangle;
   private readonly pickaxe: Phaser.GameObjects.Container;
-  private readonly popup: Phaser.GameObjects.Text;
+  private readonly pickaxeHead: Phaser.GameObjects.Rectangle;
+  private readonly popup: FloatingText;
 
   constructor(private readonly scene: Phaser.Scene) {
     this.surface = scene.add.container(0, WORLD.groundY, [
@@ -61,6 +62,7 @@ export class MineView {
     this.block = scene.add.graphics({ x: SHAFT_LEFT, y: WORLD.groundY });
     this.world = scene.add.container(0, 0, [this.drawWalls(), this.surface, this.block]);
 
+    this.pickaxeHead = scene.add.rectangle(1, -38, 34, 8, COLORS.pickHead);
     this.pickaxe = this.drawMiner();
 
     const barY = WORLD.groundY + SIZE + 16;
@@ -68,13 +70,14 @@ export class MineView {
     this.hpFill = scene.add
       .rectangle(SHAFT_LEFT, barY, SIZE, 8, COLORS.hpFill)
       .setOrigin(0, 0.5);
-    this.popup = addText(scene, CENTER_X, WORLD.popupY, '', 18).setStroke('#1b1410', 5);
+    this.popup = new FloatingText(scene, WORLD.popupY, WORLD.popupRise, WORLD.popupMs);
   }
 
   update(state: MiningState): void {
     this.surface.y = WORLD.groundY - state.depth * SIZE;
     this.surface.setVisible(this.surface.y > -SIZE);
     this.drawBlock(state);
+    this.pickaxeHead.setFillStyle(PICKAXE_HEAD_COLORS[state.gear.pickaxe.tier]);
     this.hpFill.scaleX = state.block.hp / state.block.maxHp;
   }
 
@@ -95,16 +98,7 @@ export class MineView {
   }
 
   showPopup(message: string, color: string): void {
-    // 연타 중 문구가 겹치지 않게 하나의 글자를 다시 쓴다
-    this.scene.tweens.killTweensOf(this.popup);
-    this.popup.setText(message).setColor(color).setAlpha(1).setY(WORLD.popupY);
-    this.scene.tweens.add({
-      targets: this.popup,
-      y: WORLD.popupY - WORLD.popupRise,
-      alpha: 0,
-      ease: 'Quad.easeIn',
-      duration: WORLD.popupMs,
-    });
+    this.popup.show(message, color);
   }
 
   private drawWalls(): Phaser.GameObjects.Graphics {
@@ -147,8 +141,7 @@ export class MineView {
 
     const tool = this.scene.add.graphics();
     tool.fillStyle(COLORS.wood).fillRect(-2, -38, 5, 42);
-    tool.fillStyle(COLORS.pickHead).fillRect(-16, -42, 34, 8);
     tool.fillStyle(COLORS.skin).fillRect(-5, -4, 10, 9);
-    return this.scene.add.container(CENTER_X + 8, y - 32, [tool]);
+    return this.scene.add.container(CENTER_X + 8, y - 32, [tool, this.pickaxeHead]);
   }
 }

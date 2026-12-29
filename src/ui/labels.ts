@@ -1,4 +1,14 @@
-import type { GearTier, Material } from '../config/balance';
+import {
+  ARMORS,
+  PICKAXES,
+  SWORDS,
+  type GearTier,
+  type Material,
+} from '../config/balance';
+import type { GearSlot } from '../core/gear';
+
+export const MATERIALS: readonly Material[] = ['stone', 'silver', 'gold'];
+export const GEAR_SLOTS: readonly GearSlot[] = ['pickaxe', 'sword', 'armor'];
 
 export const MATERIAL_NAMES: Readonly<Record<Material, string>> = {
   stone: '돌',
@@ -6,9 +16,29 @@ export const MATERIAL_NAMES: Readonly<Record<Material, string>> = {
   gold: '금',
 };
 
-export const PICKAXE_NAMES: Readonly<Record<GearTier, string>> = {
-  basic: '나무 곡괭이',
-  stone: '돌 곡괭이',
-  silver: '은 곡괭이',
-  gold: '금 곡괭이',
+export const SLOT_NAMES: Readonly<Record<GearSlot, string>> = {
+  pickaxe: '곡괭이',
+  sword: '칼',
+  armor: '갑옷',
 };
+
+const BASIC_NAMES: Readonly<Record<GearSlot, string>> = {
+  pickaxe: '나무 곡괭이',
+  sword: '맨손',
+  armor: '갑옷 없음',
+};
+
+export function getGearName(slot: GearSlot, tier: GearTier): string {
+  return tier === 'basic' ? BASIC_NAMES[slot] : `${MATERIAL_NAMES[tier]} ${SLOT_NAMES[slot]}`;
+}
+
+export function getGearEffect(slot: GearSlot, tier: GearTier): string {
+  switch (slot) {
+    case 'pickaxe':
+      return `힘 ${PICKAXES[tier].power}`;
+    case 'sword':
+      return `공격력 ${SWORDS[tier].attack}`;
+    case 'armor':
+      return `피해 -${Math.round(ARMORS[tier].damageReduction * 100)}%`;
+  }
+}
