@@ -24,3 +24,63 @@ canvas {
   -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent;
 }
+
+/* 닉네임 입력 창. 휴대폰 키보드에 가리지 않게 위쪽에 띄운다 */
+.nickname-dialog {
+  box-sizing: border-box;
+  width: min(320px, calc(100vw - 32px));
+  margin: 12vh auto auto;
+  padding: 20px;
+  border: 2px solid #8a6a50;
+  background: #2b1d14;
+  color: #ffffff;
+  font: bold 16px 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+}
+
+.nickname-dialog::backdrop {
+  background: rgb(0 0 0 / 65%);
+}
+
+.nickname-dialog input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 48px;
+  margin-top: 10px;
+  padding: 0 12px;
+  border: 0;
+  /* 16px보다 작으면 iOS가 화면을 확대한다 */
+  font: inherit;
+  font-size: 18px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.nickname-dialog p {
+  min-height: 44px;
+  margin: 10px 0;
+  color: #ffd166;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.nickname-dialog div {
+  display: flex;
+  gap: 10px;
+}
+
+.nickname-dialog button {
+  flex: 1;
+  height: 48px;
+  border: 0;
+  background: #2f80ed;
+  color: #ffffff;
+  font: inherit;
+}
+
+.nickname-dialog button.secondary {
+  background: #4a4038;
+}
+
+.nickname-dialog button:disabled {
+  opacity: 0.5;
+}

@@ -29,12 +29,21 @@ export class TitleScene extends Phaser.Scene {
     );
     new Button(this, {
       x: CENTER_X,
-      y: 440,
+      y: 425,
       width: 200,
-      height: 60,
+      height: 58,
       label: '시작',
       // 데이터를 비워서 넘기지 않으면 이전 판의 데이터가 남는다
       onClick: () => this.scene.start('Game', {}),
+    });
+
+    new Button(this, {
+      x: CENTER_X,
+      y: 492,
+      width: 200,
+      height: 50,
+      label: '랭킹',
+      onClick: () => this.scene.start('Ranking'),
     });
 
     const best = loadBest();
@@ -42,18 +51,18 @@ export class TitleScene extends Phaser.Scene {
       const text = addText(
         this,
         CENTER_X,
-        505,
+        542,
         `내 최고 기록 ${formatDepth(best.depth)}`,
         18,
         COLORS.warnText,
       );
-      if (best.hasDiamond) addDiamond(this, text.x + text.width / 2 + 16, 505, 0.18);
+      if (best.hasDiamond) addDiamond(this, text.x + text.width / 2 + 16, 542, 0.18);
     }
 
     if (import.meta.env.DEV) {
       new Button(this, {
         x: CENTER_X,
-        y: 585,
+        y: 594,
         width: 150,
         height: 44,
         label: '테스트 설정',

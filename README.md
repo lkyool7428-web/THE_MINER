@@ -51,5 +51,6 @@ TypeScript · Phaser 4 · Vite · Vitest · Supabase · GitHub Pages
 ## 문서
 
 - [게임 기획서](GAME_DESIGN.md)
+- [온라인 랭킹 연결 안내](docs/SUPABASE_SETUP.md)
 - [클로드 코드 프로젝트 지침](CLAUDE.md)
 - [단계별 개발 프롬프트](PROMPTS.md)

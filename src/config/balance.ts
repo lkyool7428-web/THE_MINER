@@ -127,4 +127,8 @@ export const RANKING = {
   maxMetersPerSecond: 8,
   /** 다이아 획득 기록은 깊이가 이 값을 넘어야 한다 */
   diamondDepthOver: 1000,
+  /** 이보다 오래 걸린 기록은 받지 않는다 (24시간) */
+  maxPlayMs: 86_400_000,
+  /** 등록 요청 제한. 실제 제한은 supabase/migrations의 submit_score가 한다 */
+  rateLimit: { perClient: 10, clientWindowMinutes: 10, total: 120, totalWindowMinutes: 1 },
 } as const;

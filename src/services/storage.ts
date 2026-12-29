@@ -7,6 +7,25 @@ type RecordStorage = Pick<Storage, 'getItem' | 'setItem'>;
 
 const BEST_KEY = 'blue-diamond-mine.best';
 
+const NICKNAME_KEY = 'blue-diamond-mine.nickname';
+
+/** 지난번에 등록한 닉네임. 없으면 빈 글자 */
+export function loadNickname(): string {
+  try {
+    return localStorage.getItem(NICKNAME_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export function saveNickname(nickname: string): void {
+  try {
+    localStorage.setItem(NICKNAME_KEY, nickname);
+  } catch {
+    // 저장하지 못해도 다음에 다시 입력하면 된다
+  }
+}
+
 /** 기기에 저장된 최고 기록. 없거나 값이 망가졌거나 저장소를 쓸 수 없으면 null */
 export function loadBest(getStorage: () => RecordStorage = () => localStorage): BestRecord | null {
   try {

@@ -23,6 +23,7 @@ import { Hud } from '../ui/Hud';
 import { ENEMY_NAMES, getGearName, MATERIAL_NAMES, SLOT_NAMES } from '../ui/labels';
 import { MineView } from '../ui/MineView';
 import { setupCamera } from '../ui/view';
+import { createRunId } from '../services/ranking';
 import type { ResultData } from './ResultScene';
 
 export class GameScene extends Phaser.Scene {
@@ -131,8 +132,14 @@ export class GameScene extends Phaser.Scene {
   }
 
   private finish(): void {
-    const { depth, hasDiamond } = this.run;
-    const data: ResultData = { depth, hasDiamond, setup: this.setup };
+    const { depth, hasDiamond, playMs } = this.run;
+    const data: ResultData = {
+      runId: createRunId(),
+      depth,
+      hasDiamond,
+      playMs: Math.max(1, Math.round(playMs)),
+      setup: this.setup,
+    };
     this.time.delayedCall(RESULT.openDelayMs, () => this.scene.start('Result', data));
   }
 

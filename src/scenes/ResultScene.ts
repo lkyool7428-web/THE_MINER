@@ -2,15 +2,19 @@ import * as Phaser from 'phaser';
 import { SCREEN } from '../config/balance';
 import { COLORS, RESULT } from '../config/theme';
 import type { RunSetup } from '../core/run';
-import { loadBest, saveIfBest } from '../services/storage';
+import { isRankingReady, submitScore } from '../services/ranking';
+import { loadBest, loadNickname, saveIfBest, saveNickname } from '../services/storage';
 import { Button } from '../ui/Button';
 import { addDiamond } from '../ui/diamond';
 import { formatDepth } from '../ui/labels';
+import { openNicknameForm } from '../ui/nicknameForm';
 import { addText, setupCamera } from '../ui/view';
 
 export interface ResultData {
+  readonly runId: string;
   readonly depth: number;
   readonly hasDiamond: boolean;
+  readonly playMs: number;
   /** 개발 모드의 테스트 시작 설정으로 한 판이면 그 설정 */
   readonly setup?: RunSetup | undefined;
 }
@@ -22,7 +26,8 @@ export class ResultScene extends Phaser.Scene {
     super('Result');
   }
 
-  create({ depth, hasDiamond, setup }: ResultData): void {
+  create(data: ResultData): void {
+    const { depth, hasDiamond, setup } = data;
     setupCamera(this);
     this.add.rectangle(0, 0, SCREEN.width, SCREEN.height, COLORS.shaft).setOrigin(0);
     addText(this, CENTER_X, 90, '게임 오버', 34);
@@ -39,31 +44,65 @@ export class ResultScene extends Phaser.Scene {
       hasDiamond ? COLORS.diamondText : COLORS.subText,
     );
     this.showBest(depth, hasDiamond, setup !== undefined);
+    const canRegister = setup === undefined && isRankingReady();
+    const register = this.addRegisterButton(data);
 
     const retry = new Button(this, {
       x: CENTER_X,
-      y: 450,
+      y: 504,
       width: 200,
-      height: 60,
+      height: 54,
       label: '다시 하기',
       onClick: () => this.scene.start('Game', { setup }),
     });
     const home = new Button(this, {
       x: CENTER_X,
-      y: 525,
+      y: 570,
       width: 200,
-      height: 52,
+      height: 50,
       label: '처음 화면',
       fontSize: 18,
       onClick: () => this.scene.start('Title'),
     });
     // 연타하던 손가락이 버튼을 바로 누르지 않게 잠깐 막아 둔다
+    register.setEnabled(false);
     retry.setEnabled(false);
     home.setEnabled(false);
     this.time.delayedCall(RESULT.buttonDelayMs, () => {
+      register.setEnabled(canRegister);
       retry.setEnabled(true);
       home.setEnabled(true);
     });
+  }
+
+  private addRegisterButton(data: ResultData): Button {
+    let registered = false;
+    const button = new Button(this, {
+      x: CENTER_X,
+      y: 436,
+      width: 200,
+      height: 58,
+      label: isRankingReady() ? '랭킹 등록' : '랭킹 준비 중',
+      onClick: () => {
+        if (registered) {
+          this.scene.start('Ranking');
+          return;
+        }
+        openNicknameForm({
+          initial: loadNickname(),
+          onSubmit: async (nickname) => {
+            const { runId, depth, playMs, hasDiamond } = data;
+            const result = await submitScore({ runId, nickname, depth, playMs, hasDiamond });
+            if (!result.ok) return result.message;
+            saveNickname(nickname);
+            registered = true;
+            button.setLabel(result.rank === null ? '등록 완료 · 랭킹' : `${result.rank}위 · 랭킹 보기`);
+            return null;
+          },
+        });
+      },
+    });
+    return button;
   }
 
   private showBest(depth: number, hasDiamond: boolean, isTestRun: boolean): void {

@@ -32,6 +32,12 @@ export function formatDepth(depth: number): string {
   return `${depth.toLocaleString('ko-KR')}m`;
 }
 
+/** 75000 → "1:15" */
+export function formatPlayTime(playMs: number): string {
+  const seconds = Math.floor(playMs / 1000);
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
 const BASIC_NAMES: Readonly<Record<GearSlot, string>> = {
   pickaxe: '나무 곡괭이',
   sword: '맨손',

@@ -131,6 +131,19 @@ export const RESULT = {
   buttonDelayMs: 700,
 } as const;
 
+export const RANKING_VIEW = {
+  rowsPerPage: 10,
+  firstRowY: 88,
+  rowGap: 43,
+  pagerY: 536,
+  rankX: 26,
+  nameX: 50,
+  nameWidth: 158,
+  diamondX: 224,
+  depthX: 304,
+  timeX: 350,
+} as const;
+
 export const CRAFT_WINDOW = {
   dimAlpha: 0.65,
   top: 36,

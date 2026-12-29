@@ -3,6 +3,7 @@ import { SCREEN } from './config/balance';
 import { RENDER_SCALE } from './config/theme';
 import { BootScene } from './scenes/BootScene';
 import { GameScene } from './scenes/GameScene';
+import { RankingScene } from './scenes/RankingScene';
 import { ResultScene } from './scenes/ResultScene';
 import { TitleScene } from './scenes/TitleScene';
 
@@ -21,7 +22,7 @@ const game = new Phaser.Game({
   },
   input: { activePointers: MAX_TOUCHES },
   disableContextMenu: true,
-  scene: [BootScene, TitleScene, GameScene, ResultScene],
+  scene: [BootScene, TitleScene, GameScene, ResultScene, RankingScene],
 });
 
 // 배포 빌드에서는 이 조건이 거짓이라 테스트 화면 코드가 통째로 빠진다

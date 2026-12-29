@@ -22,6 +22,8 @@ import type { Rng } from './rng';
 /** 한 판의 전체 상태 */
 export interface RunState extends MiningState {
   hp: number;
+  /** 제작 창이 열린 시간을 뺀 실제 진행 시간 */
+  playMs: number;
   /** 싸우고 있는 적. 없으면 채굴 중 */
   enemy: Enemy | null;
   nextEnemyDepth: number;
@@ -53,6 +55,7 @@ export function createRun(rng: Rng, setup?: RunSetup): RunState {
   const run: RunState = {
     ...createMiningState(rng, depth),
     hp: COMBAT.playerMaxHp,
+    playMs: 0,
     enemy: null,
     nextEnemyDepth:
       depth <= CENTIPEDE.firstDepth ? CENTIPEDE.firstDepth : rollNextEnemyDepth(depth, rng),
@@ -86,7 +89,9 @@ export function tap(run: RunState, rng: Rng): TapResult | null {
 export function tick(run: RunState, elapsedMs: number): EnemyAttack[] {
   const attacks: EnemyAttack[] = [];
   const { enemy } = run;
-  if (!enemy || isOver(run)) return attacks;
+  if (isOver(run)) return attacks;
+  run.playMs += elapsedMs;
+  if (!enemy) return attacks;
 
   enemy.nextAttackMs -= elapsedMs;
   while (enemy.nextAttackMs <= 0 && !isOver(run)) {
