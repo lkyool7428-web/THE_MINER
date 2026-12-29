@@ -13,6 +13,9 @@ export const INPUT = {
   windowMs: 1000,
 } as const;
 
+/** 화면이 멈췄다 돌아왔을 때 한 번에 흘려보낼 최대 시간. 다른 앱에 다녀온 사이 공격받지 않게 한다 */
+export const MAX_FRAME_MS = 250;
+
 export const SCREEN = {
   width: 360,
   height: 640,

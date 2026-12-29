@@ -39,7 +39,7 @@ export function getMaxDurability(slot: GearSlot, tier: GearTier): number {
   return STATS[slot][tier].durability;
 }
 
-function createItem(slot: GearSlot, tier: GearTier): GearItem {
+export function createItem(slot: GearSlot, tier: GearTier): GearItem {
   return { tier, durability: getMaxDurability(slot, tier) };
 }
 

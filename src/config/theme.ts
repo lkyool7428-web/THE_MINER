@@ -26,6 +26,7 @@ export const COLORS = {
   panelEdge: 0x8a6a50,
   dim: 0x000000,
   hpLow: 0xff5a4f,
+  playerHp: 0xc93a3a,
   diamond: 0x3fa9ff,
   diamondLight: 0xa8dcff,
   skin: 0xf2c9a1,
@@ -34,10 +35,21 @@ export const COLORS = {
   pants: 0x26406e,
   wood: 0xa9713c,
   pickHead: 0xc69c6d,
+  centipede: 0x8c2f39,
+  centipedeLight: 0xd9713c,
+  centipedeHead: 0xb23a48,
+  centipedeLeg: 0xe09f3e,
+  dragon: 0x2d6a4f,
+  dragonLight: 0x74c69d,
+  dragonWing: 0x1b4332,
+  horn: 0xf1e3c6,
+  eye: 0xffe066,
   text: '#ffffff',
   subText: '#d8c7b8',
   warnText: '#ffd166',
   dangerText: '#ff8a80',
+  healText: '#80ed99',
+  diamondText: '#a8dcff',
   disabledText: '#b5a99e',
 } as const;
 
@@ -47,15 +59,18 @@ export const MATERIAL_COLORS: Readonly<Record<Material, number>> = {
   gold: 0xffc21a,
 };
 
-export const PICKAXE_HEAD_COLORS: Readonly<Record<GearTier, number>> = {
+export const GEAR_COLORS: Readonly<Record<GearTier, number>> = {
   basic: COLORS.pickHead,
   ...MATERIAL_COLORS,
 };
 
 export const HUD = {
-  height: 104,
-  depthY: 32,
-  materialY: 78,
+  height: 128,
+  depthY: 28,
+  materialY: 70,
+  hpBar: { y: 106, width: 320, height: 22 },
+  diamondGap: 24,
+  diamondScale: 0.24,
   materialGap: 100,
   iconSize: 16,
   iconToText: 16,
@@ -87,7 +102,34 @@ export const GEAR_BAR = {
   button: { x: 312, y: 592, width: 76, height: 64 },
 } as const;
 
-export const NOTICE = { y: 150, rise: 16, ms: 1800 } as const;
+export const NOTICE = { y: 172, rise: 16, ms: 1800 } as const;
+
+export const ENEMY = {
+  barY: 494,
+  barWidth: 200,
+  barHeight: 10,
+  labelY: 518,
+  warningX: 60,
+  warningY: 340,
+  glowWidth: 230,
+  glowHeight: 120,
+  damageX: 296,
+  damageY: 380,
+  damageRise: 30,
+  damageMs: 400,
+  hurtOffset: 6,
+  hurtMs: 80,
+  lungeOffset: 44,
+  lungeMs: 220,
+} as const;
+
+export const SHAKE = { ms: 140, intensity: 0.008 } as const;
+
+export const RESULT = {
+  /** 쓰러진 뒤 결과 화면이 열리기까지 */
+  openDelayMs: 900,
+  buttonDelayMs: 700,
+} as const;
 
 export const CRAFT_WINDOW = {
   dimAlpha: 0.65,

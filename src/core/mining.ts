@@ -1,5 +1,6 @@
 import {
   DEPTH_ZONES,
+  DIAMOND,
   GEAR_TIERS,
   MATERIALS_PER_ORE,
   PICKAXES,
@@ -11,7 +12,7 @@ import {
 import { createGear, wearGear, type Gear, type Materials, type WearResult } from './gear';
 import type { Rng } from './rng';
 
-export type BlockKind = 'soil' | Material;
+export type BlockKind = 'soil' | 'diamond' | Material;
 
 export interface Block {
   readonly kind: BlockKind;
@@ -29,7 +30,7 @@ export interface MiningState {
 
 export interface BrokenBlock {
   readonly kind: BlockKind;
-  /** 얻은 재료 개수. 흙이거나 곡괭이 등급이 부족하면 0 */
+  /** 얻은 재료 개수. 흙, 다이아몬드이거나 곡괭이 등급이 부족하면 0 */
   readonly gained: number;
 }
 
@@ -75,10 +76,14 @@ function createBlock(depth: number, rng: Rng): Block {
   return { kind: rollBlockKind(depth, rng), maxHp, hp: maxHp };
 }
 
-export function createMiningState(rng: Rng): MiningState {
+export function createDiamondBlock(): Block {
+  return { kind: 'diamond', maxHp: DIAMOND.blockHp, hp: DIAMOND.blockHp };
+}
+
+export function createMiningState(rng: Rng, depth = 0): MiningState {
   return {
-    depth: 0,
-    block: createBlock(0, rng),
+    depth,
+    block: createBlock(depth, rng),
     gear: createGear(),
     materials: { stone: 0, silver: 0, gold: 0 },
   };
@@ -96,7 +101,7 @@ export function hitBlock(state: MiningState, rng: Rng): HitResult {
 
   const { kind } = block;
   let gained = 0;
-  if (kind !== 'soil' && canCollect(tier, kind)) {
+  if (kind !== 'soil' && kind !== 'diamond' && canCollect(tier, kind)) {
     gained = MATERIALS_PER_ORE;
     state.materials[kind] += gained;
   }

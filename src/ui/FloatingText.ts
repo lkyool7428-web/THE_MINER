@@ -14,8 +14,9 @@ export class FloatingText {
     private readonly y: number,
     private readonly rise: number,
     private readonly durationMs: number,
+    x: number = SCREEN.width / 2,
   ) {
-    this.text = addText(scene, SCREEN.width / 2, y, '', FONT_SIZE).setStroke('#1b1410', 5);
+    this.text = addText(scene, x, y, '', FONT_SIZE).setStroke('#1b1410', 5);
   }
 
   show(message: string, color: string = COLORS.text): void {

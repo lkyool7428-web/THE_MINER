@@ -1,7 +1,10 @@
 import * as Phaser from 'phaser';
 import { SCREEN } from '../config/balance';
 import { COLORS } from '../config/theme';
+import { loadBest } from '../services/storage';
 import { Button } from '../ui/Button';
+import { addDiamond } from '../ui/diamond';
+import { formatDepth } from '../ui/labels';
 import { addText, setupCamera } from '../ui/view';
 
 const CENTER_X = SCREEN.width / 2;
@@ -14,7 +17,7 @@ export class TitleScene extends Phaser.Scene {
   create(): void {
     setupCamera(this);
     this.add.rectangle(0, 0, SCREEN.width, SCREEN.height, COLORS.shaft).setOrigin(0);
-    this.drawDiamond(CENTER_X, 190);
+    addDiamond(this, CENTER_X, 195);
     addText(this, CENTER_X, 310, '블루 다이아 광산', 36);
     addText(
       this,
@@ -26,23 +29,37 @@ export class TitleScene extends Phaser.Scene {
     );
     new Button(this, {
       x: CENTER_X,
-      y: 460,
+      y: 440,
       width: 200,
       height: 60,
       label: '시작',
-      onClick: () => this.scene.start('Game'),
+      // 데이터를 비워서 넘기지 않으면 이전 판의 데이터가 남는다
+      onClick: () => this.scene.start('Game', {}),
     });
-  }
 
-  private drawDiamond(x: number, y: number): void {
-    const g = this.add.graphics({ x, y });
-    g.fillStyle(COLORS.diamond).fillTriangle(-60, -15, 60, -15, 0, 60);
-    g.fillStyle(COLORS.diamondLight)
-      .fillTriangle(-60, -15, -35, -50, -20, -15)
-      .fillTriangle(-20, -15, 0, -50, 20, -15)
-      .fillTriangle(60, -15, 35, -50, 20, -15);
-    g.fillStyle(COLORS.diamond)
-      .fillTriangle(-35, -50, 0, -50, -20, -15)
-      .fillTriangle(35, -50, 0, -50, 20, -15);
+    const best = loadBest();
+    if (best) {
+      const text = addText(
+        this,
+        CENTER_X,
+        505,
+        `내 최고 기록 ${formatDepth(best.depth)}`,
+        18,
+        COLORS.warnText,
+      );
+      if (best.hasDiamond) addDiamond(this, text.x + text.width / 2 + 16, 505, 0.18);
+    }
+
+    if (import.meta.env.DEV) {
+      new Button(this, {
+        x: CENTER_X,
+        y: 585,
+        width: 150,
+        height: 44,
+        label: '테스트 설정',
+        fontSize: 16,
+        onClick: () => this.scene.start('Dev'),
+      });
+    }
   }
 }

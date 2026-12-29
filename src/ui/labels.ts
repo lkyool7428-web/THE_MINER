@@ -5,6 +5,7 @@ import {
   type GearTier,
   type Material,
 } from '../config/balance';
+import type { EnemyKind } from '../core/combat';
 import type { GearSlot } from '../core/gear';
 
 export const MATERIALS: readonly Material[] = ['stone', 'silver', 'gold'];
@@ -21,6 +22,15 @@ export const SLOT_NAMES: Readonly<Record<GearSlot, string>> = {
   sword: '칼',
   armor: '갑옷',
 };
+
+export const ENEMY_NAMES: Readonly<Record<EnemyKind, string>> = {
+  centipede: '거대 지네',
+  dragon: '용',
+};
+
+export function formatDepth(depth: number): string {
+  return `${depth.toLocaleString('ko-KR')}m`;
+}
 
 const BASIC_NAMES: Readonly<Record<GearSlot, string>> = {
   pickaxe: '나무 곡괭이',

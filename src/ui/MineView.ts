@@ -1,7 +1,9 @@
 import * as Phaser from 'phaser';
 import { SCREEN } from '../config/balance';
-import { COLORS, MATERIAL_COLORS, PICKAXE_HEAD_COLORS, WORLD } from '../config/theme';
+import { COLORS, MATERIAL_COLORS, GEAR_COLORS, WORLD } from '../config/theme';
 import type { MiningState } from '../core/mining';
+import type { RunState } from '../core/run';
+import { addDiamond } from './diamond';
 import { FloatingText } from './FloatingText';
 
 const CENTER_X = SCREEN.width / 2;
@@ -44,8 +46,14 @@ export class MineView {
   private readonly world: Phaser.GameObjects.Container;
   private readonly surface: Phaser.GameObjects.Container;
   private readonly block: Phaser.GameObjects.Graphics;
+  private readonly diamond: Phaser.GameObjects.Graphics;
+  private readonly hpBack: Phaser.GameObjects.Rectangle;
   private readonly hpFill: Phaser.GameObjects.Rectangle;
+  /** 손과 도구. 휘두를 때 함께 돌아간다 */
+  private readonly hand: Phaser.GameObjects.Container;
   private readonly pickaxe: Phaser.GameObjects.Container;
+  private readonly sword: Phaser.GameObjects.Container;
+  private readonly swordBlade: Phaser.GameObjects.Rectangle;
   private readonly pickaxeHead: Phaser.GameObjects.Rectangle;
   private readonly popup: FloatingText;
 
@@ -61,33 +69,65 @@ export class MineView {
     ]);
     this.block = scene.add.graphics({ x: SHAFT_LEFT, y: WORLD.groundY });
     this.world = scene.add.container(0, 0, [this.drawWalls(), this.surface, this.block]);
+    this.diamond = addDiamond(scene, CENTER_X, WORLD.groundY + SIZE / 2, 0.6);
+    this.world.add(this.diamond);
 
     this.pickaxeHead = scene.add.rectangle(1, -38, 34, 8, COLORS.pickHead);
-    this.pickaxe = this.drawMiner();
+    this.pickaxe = scene.add.container(0, 0, [
+      scene.add.rectangle(0.5, -17, 5, 42, COLORS.wood),
+      this.pickaxeHead,
+    ]);
+    this.swordBlade = scene.add.rectangle(0, -26, 8, 34, COLORS.pickHead);
+    this.sword = scene.add.container(0, 0, [
+      this.swordBlade,
+      scene.add.rectangle(0, -8, 20, 4, COLORS.wood),
+    ]);
+    this.drawMiner();
+    this.hand = scene.add.container(CENTER_X + 8, WORLD.groundY - 32, [
+      this.pickaxe,
+      this.sword,
+      scene.add.rectangle(0, 0, 10, 9, COLORS.skin),
+    ]);
 
     const barY = WORLD.groundY + SIZE + 16;
-    scene.add.rectangle(CENTER_X, barY, SIZE + 4, 12, COLORS.hpBack);
+    this.hpBack = scene.add.rectangle(CENTER_X, barY, SIZE + 4, 12, COLORS.hpBack);
     this.hpFill = scene.add
       .rectangle(SHAFT_LEFT, barY, SIZE, 8, COLORS.hpFill)
       .setOrigin(0, 0.5);
     this.popup = new FloatingText(scene, WORLD.popupY, WORLD.popupRise, WORLD.popupMs);
   }
 
-  update(state: MiningState): void {
+  update(state: RunState): void {
     this.surface.y = WORLD.groundY - state.depth * SIZE;
     this.surface.setVisible(this.surface.y > -SIZE);
     this.drawBlock(state);
-    this.pickaxeHead.setFillStyle(PICKAXE_HEAD_COLORS[state.gear.pickaxe.tier]);
+    this.diamond.setVisible(state.block.kind === 'diamond');
+
+    const { pickaxe, sword } = state.gear;
+    const fighting = state.enemy !== null;
+    this.pickaxe.setVisible(!fighting);
+    this.pickaxeHead.setFillStyle(GEAR_COLORS[pickaxe.tier]);
+    this.sword.setVisible(fighting && sword.tier !== 'basic');
+    this.swordBlade.setFillStyle(GEAR_COLORS[sword.tier]);
+
+    // 전투 중에는 같은 자리에 적의 체력이 나온다
+    this.hpBack.setVisible(!fighting);
+    this.hpFill.setVisible(!fighting);
     this.hpFill.scaleX = state.block.hp / state.block.maxHp;
   }
 
   playHit(): void {
     const { tweens } = this.scene;
-    tweens.killTweensOf([this.block, this.pickaxe]);
+    tweens.killTweensOf(this.block);
     this.block.y = WORLD.groundY + WORLD.hitOffset;
-    this.pickaxe.angle = WORLD.swingAngle;
     tweens.add({ targets: this.block, y: WORLD.groundY, duration: WORLD.hitMs });
-    tweens.add({ targets: this.pickaxe, angle: 0, duration: WORLD.hitMs });
+    this.playSwing();
+  }
+
+  playSwing(): void {
+    this.scene.tweens.killTweensOf(this.hand);
+    this.hand.angle = WORLD.swingAngle;
+    this.scene.tweens.add({ targets: this.hand, angle: 0, duration: WORLD.hitMs });
   }
 
   /** 땅이 한 칸 위로 올라오는 움직임으로 내려가는 느낌을 준다 */
@@ -118,7 +158,7 @@ export class MineView {
   private drawBlock({ block }: MiningState): void {
     const g = this.block.clear();
     g.fillStyle(COLORS.soil).fillRect(0, 0, SIZE, SIZE);
-    if (block.kind !== 'soil') {
+    if (block.kind !== 'soil' && block.kind !== 'diamond') {
       g.fillStyle(MATERIAL_COLORS[block.kind]);
       for (const [x, y, size] of ORE_CHIPS) g.fillRect(x, y, size, size);
     }
@@ -130,18 +170,12 @@ export class MineView {
     g.lineStyle(4, COLORS.blockEdge).strokeRect(2, 2, SIZE - 4, SIZE - 4);
   }
 
-  private drawMiner(): Phaser.GameObjects.Container {
-    const y = WORLD.groundY;
-    const body = this.scene.add.graphics({ x: CENTER_X - 10, y });
+  private drawMiner(): void {
+    const body = this.scene.add.graphics({ x: CENTER_X - 10, y: WORLD.groundY });
     body.fillStyle(COLORS.pants).fillRect(-12, -18, 10, 18).fillRect(2, -18, 10, 18);
     body.fillStyle(COLORS.clothes).fillRect(-14, -44, 28, 28);
     body.fillStyle(COLORS.skin).fillRect(-11, -64, 22, 20);
     body.fillStyle(COLORS.helmet).fillRect(-14, -72, 28, 12);
     body.fillStyle(COLORS.crack).fillRect(4, -57, 4, 5);
-
-    const tool = this.scene.add.graphics();
-    tool.fillStyle(COLORS.wood).fillRect(-2, -38, 5, 42);
-    tool.fillStyle(COLORS.skin).fillRect(-5, -4, 10, 9);
-    return this.scene.add.container(CENTER_X + 8, y - 32, [tool, this.pickaxeHead]);
   }
 }
