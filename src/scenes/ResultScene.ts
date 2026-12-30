@@ -7,7 +7,7 @@ import { CALM_MUSIC, setMusic } from '../services/sound';
 import { loadBest, loadNickname, saveIfBest, saveNickname } from '../services/storage';
 import { Button } from '../ui/Button';
 import { addDiamond } from '../ui/diamond';
-import { formatDepth } from '../ui/labels';
+import { formatDepth, getBestResultText } from '../ui/labels';
 import { openNicknameForm } from '../ui/nicknameForm';
 import { addText, setupCamera } from '../ui/view';
 
@@ -44,15 +44,10 @@ export class ResultScene extends Phaser.Scene {
     addText(this, CENTER_X, 150, '내려간 깊이', 16, COLORS.subText);
     addText(this, CENTER_X, 195, formatDepth(depth), 52);
 
-    addDiamond(this, CENTER_X, 275, 0.5).setAlpha(hasDiamond ? 1 : 0.2);
-    addText(
-      this,
-      CENTER_X,
-      325,
-      hasDiamond ? '파란 다이아몬드 획득!' : '파란 다이아몬드를 찾지 못했어요',
-      16,
-      hasDiamond ? COLORS.diamondText : COLORS.subText,
-    );
+    if (hasDiamond) {
+      addDiamond(this, CENTER_X, 335, 0.35);
+      addText(this, CENTER_X, 376, '파란 다이아몬드 획득!', 16, COLORS.diamondText);
+    }
     this.showBest(depth, hasDiamond, setup !== undefined);
     const canRegister = setup === undefined && isRankingReady();
     const register = this.addRegisterButton(data);
@@ -117,18 +112,13 @@ export class ResultScene extends Phaser.Scene {
 
   private showBest(depth: number, hasDiamond: boolean, isTestRun: boolean): void {
     if (import.meta.env.DEV && isTestRun) {
-      addText(this, CENTER_X, 375, '테스트 판은 기록을 저장하지 않아요', 16, COLORS.warnText);
+      addText(this, CENTER_X, 262, '테스트 판은 기록을 저장하지 않아요', 16, COLORS.warnText);
       return;
     }
-    const isNewBest = saveIfBest({ depth, hasDiamond });
-    const best = Math.max(depth, loadBest()?.depth ?? 0);
-    addText(
-      this,
-      CENTER_X,
-      375,
-      isNewBest ? '최고 기록을 새로 세웠어요!' : `내 최고 기록 ${formatDepth(best)}`,
-      18,
-      COLORS.warnText,
-    );
+    const previous = loadBest()?.depth ?? null;
+    addText(this, CENTER_X, 262, getBestResultText(previous, depth), 26, COLORS.warnText);
+    if (!saveIfBest({ depth, hasDiamond }) && previous !== null) {
+      addText(this, CENTER_X, 296, `내 최고 기록 ${formatDepth(previous)}`, 16, COLORS.subText);
+    }
   }
 }

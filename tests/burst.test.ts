@@ -146,8 +146,8 @@ describe('특수 블록', () => {
   it.each([
     [49, 0, 0, 0],
     [50, 0.015, 0, 0],
-    [100, 0.015, 0.015, 0],
-    [300, 0.015, 0.015, 0.015],
+    [100, 0.015, 0.0075, 0],
+    [300, 0.015, 0.0075, 0.015],
   ])('%im: 흙 자리에서 정해진 확률로 나온다', (depth, tnt, water, lava) => {
     const rng = createRng(77);
     const counts: Partial<Record<BlockKind, number>> = {};
@@ -158,7 +158,7 @@ describe('특수 블록', () => {
     const { soil = 0, tnt: t = 0, water: w = 0, lava: l = 0 } = counts;
     const total = soil + t + w + l;
     expect(t / total).toBeCloseTo(tnt, 2);
-    expect(w / total).toBeCloseTo(water, 2);
+    expect(w / total).toBeCloseTo(water, 3);
     expect(l / total).toBeCloseTo(lava, 2);
     if (tnt === 0) expect(t).toBe(0);
     if (water === 0) expect(w).toBe(0);
@@ -261,7 +261,7 @@ describe('건너뛰지 않기', () => {
       const skipped: number[] = [];
       while (run.depth < 1200) {
         run.hp = 100;
-        run.timeLeftMs = 90_000;
+        run.timeLeftMs = 60_000;
         const expected = run.nextEnemyDepth;
         tap(run, rng);
         tick(run, 100);

@@ -20,6 +20,13 @@ interface Frame {
   readonly height: number;
 }
 
+/** 두 발 사이의 위치와 크기 */
+interface Placement {
+  readonly x: number;
+  readonly y: number;
+  readonly scale: number;
+}
+
 /** 광부와 입고 든 장비. 장비 상태를 받을 때마다 모습을 맞춘다 */
 export class MinerView {
   /** 어깨를 중심으로 함께 돌아가는 두 팔. 도구는 앞쪽 팔에 있다 */
@@ -31,7 +38,10 @@ export class MinerView {
   private readonly toolGlow: Phaser.GameObjects.Image;
   private readonly armor: Readonly<Record<ArmorPart, Phaser.GameObjects.Image>>;
 
-  constructor(private readonly scene: Phaser.Scene) {
+  constructor(
+    private readonly scene: Phaser.Scene,
+    { x, y, scale }: Placement = { x: MINER.x, y: WORLD.groundY, scale: WORLD.minerScale },
+  ) {
     const place = (key: string, frame: Frame, origin = { x: 0, y: 0 }) =>
       scene.add
         .image(frame.left - origin.x, frame.top - origin.y, key)
@@ -68,14 +78,14 @@ export class MinerView {
       .setDisplaySize(MINER.lampGlow, MINER.lampGlow)
       .setAlpha(0.8);
     scene.add
-      .container(MINER.x, WORLD.groundY, [
+      .container(x, y, [
         this.arms[0],
         place(TEXTURE.minerBody, MINER_FRAME),
         this.armor.body,
         lamp,
         this.arms[1],
       ])
-      .setScale(WORLD.minerScale);
+      .setScale(scale);
   }
 
   /** heated는 무리한 채굴로 곡괭이가 달아올랐는지 */

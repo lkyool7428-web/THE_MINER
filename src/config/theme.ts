@@ -178,6 +178,13 @@ export const WORLD = {
 /** 곡괭이가 칸 가운데를 찍도록 광부를 조금 왼쪽에 세운다 */
 export const MINER = { x: 172, lampGlow: 64, toolGlow: 58 } as const;
 
+/** 처음 화면의 광부. y는 발이 닿는 높이다 */
+export const TITLE_MINER = {
+  x: 172,
+  y: 278,
+  scale: 1.9,
+} as const;
+
 /** 은과 금이 반짝이는 주기 */
 export const SPARKLE = { everyMs: 1900, ms: 520, stepMs: 620, size: 20 } as const;
 

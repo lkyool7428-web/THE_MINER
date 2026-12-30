@@ -26,7 +26,7 @@ describe('전투', () => {
     const blockHp = run.block.hp;
     const result = tap(run, noCritical);
     expect(result).toMatchObject({ type: 'attack', damage: 5, defeated: null });
-    expect(run.enemy?.hp).toBe(135);
+    expect(run.enemy?.hp).toBe(163);
     expect(run.block.hp).toBe(blockHp);
     expect(run.gear.pickaxe.durability).toBe(200);
     expect(run.gear.sword.durability).toBe(79);
@@ -43,14 +43,13 @@ describe('전투', () => {
   });
 
   it.each([
-    [100, 50, 80],
-    [100, 95, 100],
-    [500, 20, 70],
-  ])('%im에서 체력 %i일 때 처치하면 %i이 된다', (depth, before, after) => {
+    [100, 50],
+    [500, 20],
+  ])('%im의 빌런을 처치해도 체력 %i은 회복되지 않는다', (depth, before) => {
     const run = createRun(rng, { depth, gear: GOLD });
     run.hp = before;
     tapUntil(run, () => run.enemy === null);
-    expect(run.hp).toBe(after);
+    expect(run.hp).toBe(before);
   });
 
   it('체력이 0이 되면 판이 끝나고 입력과 시간이 더는 반영되지 않는다', () => {
@@ -82,7 +81,7 @@ describe('용과 다이아몬드', () => {
     expect(run.enemy?.kind).toBe('dragon');
 
     // 용이 살아 있는 동안에는 다이아몬드가 없고 땅도 파이지 않는다
-    for (let i = 0; i < 61; i += 1) {
+    for (let i = 0; i < 74; i += 1) {
       tap(run, noCritical);
       expect(run.enemy).not.toBeNull();
       expect(run.block.kind).not.toBe('diamond');
@@ -101,7 +100,7 @@ describe('용과 다이아몬드', () => {
       tap(run, noCritical);
       // 피버가 꺼져 1씩 깎이도록 시간을 흘려보낸다
       tick(run, 5000);
-      run.timeLeftMs = 90_000;
+      run.timeLeftMs = 60_000;
       expect(run.hasDiamond).toBe(false);
     }
     tap(run, noCritical);

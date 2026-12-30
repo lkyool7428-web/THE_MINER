@@ -13,7 +13,7 @@ const LUCKY: Rng = () => 0;
 
 function runAt(depth: number, gear: Partial<Record<'pickaxe' | 'sword', GearTier>> = {}): RunState {
   const run = createRun(PLAIN, { depth, gear });
-  run.timeLeftMs = 40_000;
+  run.timeLeftMs = 20_000;
   return run;
 }
 
@@ -22,16 +22,16 @@ function setBlock(run: RunState, kind: BlockKind): void {
 }
 
 describe('시간의 흐름', () => {
-  it('90초로 시작하고 채굴과 전투 중에 똑같이 흐른다', () => {
+  it('60초로 시작하고 채굴과 전투 중에 똑같이 흐른다', () => {
     const mining = createRun(PLAIN);
-    expect(mining.timeLeftMs).toBe(90_000);
+    expect(mining.timeLeftMs).toBe(60_000);
     tick(mining, 1500);
-    expect(mining.timeLeftMs).toBe(88_500);
+    expect(mining.timeLeftMs).toBe(58_500);
 
     const fighting = createRun(PLAIN, { depth: 100, gear: {} });
     expect(fighting.enemy).not.toBeNull();
     tick(fighting, 1500);
-    expect(fighting.timeLeftMs).toBe(88_500);
+    expect(fighting.timeLeftMs).toBe(58_500);
   });
 
   it('남은 초는 올림해서 보여주고, 10초부터 경고한다', () => {
@@ -56,11 +56,11 @@ describe('멈춤', () => {
     const run = createRun(PLAIN);
     const clock = new GameClock(0);
     let now = play(run, clock, 0, 1600, false);
-    expect(run.timeLeftMs).toBe(88_400);
+    expect(run.timeLeftMs).toBe(58_400);
     now = play(run, clock, now, 160_000, true);
-    expect(run.timeLeftMs).toBe(88_400);
+    expect(run.timeLeftMs).toBe(58_400);
     play(run, clock, now, 1600, false);
-    expect(run.timeLeftMs).toBe(86_800);
+    expect(run.timeLeftMs).toBe(56_800);
   });
 
   it('다른 탭에 다녀온 시간은 흐르지 않는다', () => {
@@ -69,7 +69,7 @@ describe('멈춤', () => {
     tick(run, clock.step(16, false));
     clock.skipTo(300_000);
     tick(run, clock.step(300_016, false));
-    expect(run.timeLeftMs).toBe(90_000 - 32);
+    expect(run.timeLeftMs).toBe(60_000 - 32);
   });
 });
 
@@ -78,7 +78,7 @@ describe('광석 보너스', () => {
     const run = runAt(20);
     setBlock(run, 'stone');
     expect(tap(run, LUCKY)).toMatchObject({ type: 'mine', hit: { timeBonusMs: 3000 } });
-    expect(run.timeLeftMs).toBe(43_000);
+    expect(run.timeLeftMs).toBe(23_000);
   });
 
   it('확률은 15%다', () => {
@@ -114,7 +114,7 @@ describe('광석 보너스', () => {
     const run = runAt(60);
     prepare(run);
     expect(tap(run, LUCKY)).toMatchObject({ type: 'mine', hit: { timeBonusMs: 0 } });
-    expect(run.timeLeftMs).toBe(40_000);
+    expect(run.timeLeftMs).toBe(20_000);
   });
 });
 
@@ -127,24 +127,24 @@ describe('처치 보너스와 최대치', () => {
     expect(run.enemy?.kind).toBe(kind);
     if (run.enemy) run.enemy.hp = 1;
     expect(tap(run, PLAIN)).toMatchObject({ defeated: { kind, timeBonusMs: bonus } });
-    expect(run.timeLeftMs).toBe(40_000 + bonus);
+    expect(run.timeLeftMs).toBe(20_000 + bonus);
   });
 
-  it('광석과 처치 보너스 모두 90초를 넘기지 않는다', () => {
+  it('광석과 처치 보너스 모두 60초를 넘기지 않는다', () => {
     const mining = runAt(20);
-    mining.timeLeftMs = 88_500;
+    mining.timeLeftMs = 58_500;
     setBlock(mining, 'stone');
     tap(mining, LUCKY);
-    expect(mining.timeLeftMs).toBe(90_000);
+    expect(mining.timeLeftMs).toBe(60_000);
 
     const fighting = runAt(500);
-    fighting.timeLeftMs = 75_000;
+    fighting.timeLeftMs = 45_000;
     if (fighting.enemy) fighting.enemy.hp = 1;
     tap(fighting, PLAIN);
-    expect(fighting.timeLeftMs).toBe(90_000);
+    expect(fighting.timeLeftMs).toBe(60_000);
   });
 
-  it('무작위로 플레이해도 90초를 넘지 않는다', () => {
+  it('무작위로 플레이해도 60초를 넘지 않는다', () => {
     for (let seed = 0; seed < 10; seed += 1) {
       const rng = createRng(seed);
       const run = createRun(rng, { depth: 0, gear: { pickaxe: 'gold', sword: 'gold' } });
@@ -179,7 +179,7 @@ describe('시간 초과', () => {
   it('끝났다는 처리는 한 번만 넘겨준다', () => {
     const run = runAt(0);
     expect(claimEnd(run)).toBeNull();
-    tick(run, 40_000);
+    tick(run, 20_000);
     expect(claimEnd(run)).toBe('time');
     tick(run, 1000);
     tap(run, PLAIN);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createGoals, GoalTracker } from '../src/core/goals';
-import { getCheerText, getGoalText } from '../src/ui/labels';
+import { getBestResultText, getCheerText, getGoalText } from '../src/ui/labels';
 
 const leaders = [
   { nickname: '일등', depth: 300 },
@@ -40,6 +40,18 @@ describe('다음 목표', () => {
       { nickname: '나나', depth: 100 },
     ];
     expect(getGoalText(track(90, 100, same), 90)).toBe('2위까지 10m');
+  });
+});
+
+describe('결과 화면의 최고 기록', () => {
+  it.each([
+    [140, 102, '최고 기록까지 38m'],
+    [140, 165, '최고 기록 경신! +25m'],
+    [140, 140, '최고 기록과 같은 깊이!'],
+    [null, 90, '첫 최고 기록 달성!'],
+    [null, 0, '최고 기록에 도전하세요'],
+  ])('이전 기록 %s, 이번 %im: %s', (previous, depth, text) => {
+    expect(getBestResultText(previous, depth)).toBe(text);
   });
 });
 

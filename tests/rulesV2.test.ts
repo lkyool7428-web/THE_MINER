@@ -22,7 +22,7 @@ it('8장 규칙이 모두 켜져 있다', () => {
 });
 
 it('서버의 속도 제한은 8-9를 따른다', () => {
-  expect(RANKING.maxMetersPerSecond).toBe(10);
+  expect(RANKING.maxMetersPerSecond).toBe(12);
 });
 
 it('크리티컬 배율의 확률을 더하면 1이다', () => {

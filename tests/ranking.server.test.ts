@@ -27,6 +27,7 @@ beforeAll(async () => {
   await db.exec(`insert into public.scores (run_id, nickname, depth, play_ms, has_diamond)
     values (gen_random_uuid(), '옛광부', 700, 600000, false)`);
   await migrate('20261230120000_add_rules_version.sql');
+  await migrate('20261230200000_raise_speed_limit.sql');
   recordsAfterMigration = (
     await db.query('select nickname, depth, rules_version from public.scores')
   ).rows;
@@ -104,7 +105,7 @@ describe('점수 등록', () => {
 
   it.each([
     ['1초에 1,000m', { depth: 1000, playMs: 1000 }, 'too_fast'],
-    ['초당 10m를 살짝 넘음', { depth: 1001, playMs: 100_000 }, 'too_fast'],
+    ['초당 12m를 살짝 넘음', { depth: 1201, playMs: 100_000 }, 'too_fast'],
     ['1,000m에서 다이아 획득', { depth: 1000, hasDiamond: true }, 'invalid_diamond'],
     ['음수 깊이', { depth: -1 }, 'invalid_depth'],
     ['소수 깊이', { depth: 10.5 }, 'invalid_depth'],
@@ -117,7 +118,7 @@ describe('점수 등록', () => {
     ['줄바꿈 닉네임', { nickname: '광부\n왕' }, 'invalid_nickname'],
     ['글자 방향을 뒤집는 닉네임', { nickname: '광부\u202e왕' }, 'invalid_nickname'],
     ['잘못된 판 번호', { runId: '1' }, 'invalid_request'],
-    ['아직 없는 규칙 버전', { rulesVersion: 3 }, 'invalid_request'],
+    ['아직 없는 규칙 버전', { rulesVersion: 4 }, 'invalid_request'],
     ['0번 규칙 버전', { rulesVersion: 0 }, 'invalid_request'],
     ['글자로 된 규칙 버전', { rulesVersion: '2' }, 'invalid_request'],
     ['다이아 여부 없음', { hasDiamond: undefined }, 'invalid_request'],
@@ -126,8 +127,8 @@ describe('점수 등록', () => {
     expect(await countScores()).toBe(0);
   });
 
-  it('정확히 초당 10m는 서버 함수와 데이터베이스가 모두 허용한다', async () => {
-    expect((await post({ ...good(), depth: 1000, playMs: 100_000 })).status).toBe(200);
+  it('정확히 초당 12m는 서버 함수와 데이터베이스가 모두 허용한다', async () => {
+    expect((await post({ ...good(), depth: 1200, playMs: 100_000 })).status).toBe(200);
   });
 
   it('HTML이 들어간 닉네임은 바꾸지 않고 글자 그대로 저장한다', async () => {
@@ -164,6 +165,7 @@ describe('규칙 버전별 랭킹', () => {
     expect((await post({ ...good(), depth: 400 })).body.rank).toBe(1);
     expect((await post({ ...good(), depth: 300 })).body.rank).toBe(2);
     expect((await post({ ...good(), depth: 300, rulesVersion: 1 })).body.rank).toBe(2);
+    expect((await post({ ...good(), depth: 200, rulesVersion: 2 })).body.rank).toBe(1);
   });
 
   it('버전을 보내지 않는 이전 화면의 기록은 버전 1로 저장한다', async () => {

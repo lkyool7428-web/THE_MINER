@@ -58,13 +58,13 @@ describe('기기에 남는 값', () => {
     return { values, open: () => storage };
   }
 
-  it('이전 규칙의 최고 기록은 지우지 않고, 지금 규칙의 기록과 섞지 않는다', () => {
+  it.each(['blue-diamond-mine.best', 'blue-diamond-mine.best.v2'])('이전 규칙의 최고 기록은 지우지 않고, 지금 규칙의 기록과 섞지 않는다: %s', (oldKey) => {
     const old = '{"depth":1500,"hasDiamond":true}';
-    const { values, open } = keyedStorage({ 'blue-diamond-mine.best': old });
+    const { values, open } = keyedStorage({ [oldKey]: old });
     expect(loadBest(open)).toBeNull();
     expect(saveIfBest({ depth: 90, hasDiamond: false }, open)).toBe(true);
     expect(loadBest(open)?.depth).toBe(90);
-    expect(values.get('blue-diamond-mine.best')).toBe(old);
+    expect(values.get(oldKey)).toBe(old);
   });
 
   it('첫 안내는 한 번만 나오고, 저장할 수 없는 기기에서는 나오지 않는다', () => {

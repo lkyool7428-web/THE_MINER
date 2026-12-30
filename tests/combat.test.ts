@@ -36,9 +36,9 @@ describe('받는 피해', () => {
 
 describe('적의 능력치', () => {
   it.each([
-    ['centipede', 100, 140, 12.6],
-    ['dragon', 500, 555, 24],
-    ['dragon', 1000, 930, 34],
+    ['centipede', 100, 168, 12.6],
+    ['dragon', 500, 666, 24],
+    ['dragon', 1000, 1116, 34],
   ] as const)('%s %im: 체력 %d, 공격력 %d', (kind, depth, hp, attack) => {
     const enemy = createEnemy(kind, depth);
     expect(enemy.maxHp).toBeCloseTo(hp);

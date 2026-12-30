@@ -1,11 +1,13 @@
 import * as Phaser from 'phaser';
 import { SCREEN } from '../config/balance';
-import { COLORS } from '../config/theme';
+import { COLORS, TITLE_MINER } from '../config/theme';
+import { createGear, createItem } from '../core/gear';
 import { CALM_MUSIC, setMusic } from '../services/sound';
 import { loadBest } from '../services/storage';
 import { Button } from '../ui/Button';
 import { addDiamond } from '../ui/diamond';
 import { formatDepth } from '../ui/labels';
+import { MinerView } from '../ui/MinerView';
 import { SettingsWindow } from '../ui/SettingsWindow';
 import { addText, setupCamera } from '../ui/view';
 
@@ -20,13 +22,18 @@ export class TitleScene extends Phaser.Scene {
     setupCamera(this);
     setMusic(CALM_MUSIC);
     this.add.rectangle(0, 0, SCREEN.width, SCREEN.height, COLORS.shaft).setOrigin(0);
-    addDiamond(this, CENTER_X, 195);
+    const gear = {
+      ...createGear(),
+      pickaxe: createItem('pickaxe', 'gold'),
+      armor: createItem('armor', 'gold'),
+    };
+    new MinerView(this, TITLE_MINER).update(gear, false, false);
     addText(this, CENTER_X, 310, 'THE MINER', 36);
     addText(
       this,
       CENTER_X,
       365,
-      '화면을 연타해 땅을 파 내려가세요',
+      '최고 기록에 도전하세요',
       16,
       COLORS.subText,
     );

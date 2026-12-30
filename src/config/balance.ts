@@ -132,7 +132,8 @@ export const COMBAT = {
 export const CENTIPEDE = {
   firstDepth: 100,
   interval: { min: 70, max: 130 },
-  healOnKill: 30,
+  /** 8-5에서 처치 회복을 없앴다 */
+  healOnKill: 0,
   /** 용의 고정 등장 깊이와 겹치면 미루는 거리(m) */
   delayOnDragonDepth: 1,
 } as const;
@@ -142,7 +143,7 @@ export const DRAGON = {
   /** 이 깊이를 넘으면 등장하는 적이 chance 확률로 용이 된다 */
   randomAfterDepth: 1000,
   randomChance: 0.25,
-  healOnKill: 50,
+  healOnKill: 0,
 } as const;
 
 // ── 5장. 랭킹 ───────────────────────────────────
@@ -150,8 +151,8 @@ export const RANKING = {
   nicknameLength: { min: 2, max: 10 },
   topCount: 100,
   minDepth: 0,
-  /** 8-9에서 초당 8m를 10m로 바꿨다 */
-  maxMetersPerSecond: 10,
+  /** 8-9에서 초당 8m를 10m로, 규칙 버전 3에서 12m로 바꿨다 */
+  maxMetersPerSecond: 12,
   /** 다이아 획득 기록은 깊이가 이 값을 넘어야 한다 */
   diamondDepthOver: 1000,
   /** 이보다 오래 걸린 기록은 받지 않는다 (24시간) */
@@ -160,10 +161,10 @@ export const RANKING = {
   rateLimit: { perClient: 10, clientWindowMinutes: 10, total: 120, totalWindowMinutes: 1 },
 } as const;
 
-// ── 8장. 6단계 확장 규칙 (규칙 버전 2) ──────────
+// ── 8장. 6단계 확장 규칙 (규칙 버전 3) ──────────
 // enabled가 false인 규칙은 아직 게임에 적용하지 않은 것이다.
 export const RULES_V2 = {
-  version: 2,
+  version: 3,
 
   enabled: {
     critical: true,
@@ -213,7 +214,7 @@ export const RULES_V2 = {
   // 8-3. 특수 블록. 일반 흙이 나올 자리에 chance 확률로 나온다
   specialBlocks: {
     tnt: { fromDepth: 50, chance: 0.015, blastSize: 5, fallMeters: 10 },
-    water: { fromDepth: 100, chance: 0.015, heal: 10 },
+    water: { fromDepth: 100, chance: 0.0075, heal: 10 },
     lava: { fromDepth: 300, chance: 0.015, damage: 10, armorWear: 1, fallMeters: 5 },
   },
 
@@ -238,15 +239,15 @@ export const RULES_V2 = {
   /** 부서져 한 등급 내려간 장비에 남는 내구도 비율 */
   brokenGearDurabilityRatio: 0.5,
 
-  // 8-5. 강화된 빌런. 등장 간격과 처치 회복은 4장 그대로다.
+  // 8-5. 강화된 빌런. 등장 간격은 4장 그대로고 처치 회복은 없다.
   // 체력과 공격력은 base + perMeter × 깊이
   enemies: {
     centipede: {
-      hp: { base: 80, perMeter: 0.6 },
+      hp: { base: 96, perMeter: 0.72 },
       attack: { base: 10, perMeter: 0.026 },
     },
     dragon: {
-      hp: { base: 180, perMeter: 0.75 },
+      hp: { base: 216, perMeter: 0.9 },
       attack: { base: 14, perMeter: 0.02 },
     },
     rage: { belowHpRatio: 0.3, attackIntervalMs: 1500 },
@@ -264,8 +265,8 @@ export const RULES_V2 = {
 
   // 8-11. 제한시간
   timeLimit: {
-    startMs: 90_000,
-    maxMs: 90_000,
+    startMs: 60_000,
+    maxMs: 60_000,
     /** 남은 시간이 이 값 이하면 빨갛게 깜빡인다 */
     warningMs: 10_000,
     /** 직접 깬 광석에서 재료를 얻었을 때 */
@@ -277,9 +278,9 @@ export const RULES_V2 = {
 // ── 8-10. 밸런스 기준 ───────────────────────────
 /** 연타 속도별 목표. 내구도 5%에서 수리할 때의 값이다. scripts/balance.mjs가 모의 실행 결과와 비교한다 */
 export const BALANCE_TARGETS = [
-  { tapsPerSecond: 3, medianDepth: 274, diamondRate: 0 },
-  { tapsPerSecond: 5, medianDepth: 1153, diamondRate: 0.83 },
-  { tapsPerSecond: 7, medianDepth: 1479, diamondRate: 1 },
+  { tapsPerSecond: 3, medianDepth: 147, diamondRate: 0 },
+  { tapsPerSecond: 5, medianDepth: 470, diamondRate: 0 },
+  { tapsPerSecond: 7, medianDepth: 574, diamondRate: 0 },
 ] as const;
 
 export const BALANCE_CHECK = {

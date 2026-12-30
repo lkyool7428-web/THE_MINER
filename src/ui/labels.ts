@@ -65,6 +65,16 @@ export function getCheerText(goal: Goal): string {
   return goal.kind === 'rank' ? `${goal.rank}위 돌파!` : '내 최고 기록 돌파!';
 }
 
+/** 결과 화면에서 이번 깊이를 이전 최고 기록과 비교한다. 이전 기록이 없으면 previous는 null */
+export function getBestResultText(previous: number | null, depth: number): string {
+  if (depth === 0 && previous === null) return '최고 기록에 도전하세요';
+  if (previous === null) return '첫 최고 기록 달성!';
+  if (depth === previous) return '최고 기록과 같은 깊이!';
+  return depth > previous
+    ? `최고 기록 경신! +${formatDepth(depth - previous)}`
+    : `최고 기록까지 ${formatDepth(previous - depth)}`;
+}
+
 const BASIC_NAMES: Readonly<Record<GearSlot, string>> = {
   pickaxe: '나무 곡괭이',
   sword: '맨손',
