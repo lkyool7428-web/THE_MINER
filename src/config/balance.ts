@@ -273,7 +273,7 @@ export const RULES_V2 = {
 } as const;
 
 // ── 8-10. 밸런스 기준 ───────────────────────────
-/** 연타 속도별 목표. scripts/balance.mjs가 모의 실행 결과와 비교한다 */
+/** 연타 속도별 목표. 내구도 5%에서 수리할 때의 값이다. scripts/balance.mjs가 모의 실행 결과와 비교한다 */
 export const BALANCE_TARGETS = [
   { tapsPerSecond: 3, medianDepth: 274, diamondRate: 0 },
   { tapsPerSecond: 5, medianDepth: 1153, diamondRate: 0.83 },
@@ -282,8 +282,8 @@ export const BALANCE_TARGETS = [
 
 export const BALANCE_CHECK = {
   runs: 2000,
-  /** 자동 플레이가 수리하는 내구도 비율. 10%는 임계 돌파를 쓰지 않고, 5%는 절반쯤 쓴다 */
-  repairRatios: [0.1, 0.05],
+  /** 자동 플레이가 수리하는 내구도 비율. 첫 번째가 기준이고 나머지는 참고용이다 */
+  repairRatios: [0.05, 0.1],
   /** 장비를 만들지 않는 판을 잴 때의 연타 속도 */
   bareTapsPerSecond: 7,
 } as const;

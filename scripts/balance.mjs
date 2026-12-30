@@ -54,8 +54,9 @@ async function main() {
   ]);
 
   console.log(`제한시간을 포함해 경우마다 ${runs.toLocaleString('ko-KR')}판씩 모의 실행했습니다.`);
-  for (const repairRatio of BALANCE_CHECK.repairRatios) {
-    console.log(`\n내구도 ${repairRatio * 100}%에서 수리할 때`);
+  for (const [order, repairRatio] of BALANCE_CHECK.repairRatios.entries()) {
+    const role = order === 0 ? '기준' : '참고';
+    console.log(`\n내구도 ${repairRatio * 100}%에서 수리할 때 (${role})`);
     const table = {};
     cases.forEach(({ target, repairRatio: ratio }, index) => {
       if (ratio !== repairRatio) return;
