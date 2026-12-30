@@ -161,10 +161,14 @@ export class GameScene extends Phaser.Scene {
     const elapsedMs = this.clock.step(performance.now(), paused);
     this.budget.addFrame(deltaMs);
     this.updateMusic(this.isWindowOpen);
-    if (paused) return;
+    if (paused) {
+      this.limiter.clear();
+      return;
+    }
     this.mine.animate(deltaMs);
     this.enemyView.animate(deltaMs);
     if (isOver(this.run)) return;
+    this.hitTimes(this.limiter.release(performance.now()));
     const attacks = tick(this.run, elapsedMs);
     if (attacks.length > 0) {
       for (const attack of attacks) this.showEnemyAttack(attack);
@@ -197,7 +201,11 @@ export class GameScene extends Phaser.Scene {
   /** 클릭, 터치, 스페이스바가 모두 이곳을 거쳐 같은 횟수 제한을 받는다 */
   private handleTap(): void {
     if (this.isWindowOpen) return;
-    if (this.limiter.tryAccept(performance.now())) this.hit();
+    this.hitTimes(this.limiter.press(performance.now()));
+  }
+
+  private hitTimes(count: number): void {
+    for (let i = 0; i < count; i += 1) this.hit();
   }
 
   private hit(): void {

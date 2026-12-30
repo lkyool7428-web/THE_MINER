@@ -11,6 +11,8 @@ export const GEAR_TIERS: readonly GearTier[] = ['basic', 'stone', 'silver', 'gol
 export const INPUT = {
   maxTapsPerWindow: 15,
   windowMs: 1000,
+  /** 여러 손가락으로 한꺼번에 눌렀을 때 미뤄 두었다가 차례로 때리는 횟수 */
+  maxPendingTaps: 4,
 } as const;
 
 /** 화면이 멈췄다 돌아왔을 때 한 번에 흘려보낼 최대 시간. 다른 앱에 다녀온 사이 공격받지 않게 한다 */
@@ -270,7 +272,7 @@ export const RULES_V2 = {
     /** 남은 시간이 이 값 이하면 빨갛게 깜빡인다 */
     warningMs: 10_000,
     /** 직접 깬 광석에서 재료를 얻었을 때 */
-    oreBonus: { chance: 0.15, ms: 3000 },
+    oreBonus: { chance: 0.012, ms: 3000 },
     killBonusMs: { centipede: 15_000, dragon: 30_000 },
   },
 } as const;
@@ -278,8 +280,8 @@ export const RULES_V2 = {
 // ── 8-10. 밸런스 기준 ───────────────────────────
 /** 연타 속도별 목표. 내구도 5%에서 수리할 때의 값이다. scripts/balance.mjs가 모의 실행 결과와 비교한다 */
 export const BALANCE_TARGETS = [
-  { tapsPerSecond: 3, medianDepth: 147, diamondRate: 0 },
-  { tapsPerSecond: 5, medianDepth: 470, diamondRate: 0 },
+  { tapsPerSecond: 3, medianDepth: 100, diamondRate: 0 },
+  { tapsPerSecond: 5, medianDepth: 296, diamondRate: 0 },
   { tapsPerSecond: 7, medianDepth: 574, diamondRate: 0 },
 ] as const;
 

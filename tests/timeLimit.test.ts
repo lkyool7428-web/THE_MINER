@@ -81,10 +81,10 @@ describe('광석 보너스', () => {
     expect(run.timeLeftMs).toBe(23_000);
   });
 
-  it('확률은 15%다', () => {
+  it('확률은 1.2%다', () => {
     const rng = createRng(11);
     const run = runAt(20);
-    const tries = 100_000;
+    const tries = 200_000;
     let bonuses = 0;
     for (let i = 0; i < tries; i += 1) {
       run.depth = 20;
@@ -93,8 +93,8 @@ describe('광석 보너스', () => {
       const result = tap(run, rng);
       if (result?.type === 'mine' && result.hit.timeBonusMs > 0) bonuses += 1;
     }
-    expect(bonuses / tries).toBeGreaterThan(0.145);
-    expect(bonuses / tries).toBeLessThan(0.155);
+    expect(bonuses / tries).toBeGreaterThan(0.011);
+    expect(bonuses / tries).toBeLessThan(0.013);
   });
 
   it.each<[string, (run: RunState) => void]>([
