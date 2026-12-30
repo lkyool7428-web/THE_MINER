@@ -173,7 +173,7 @@ export const RULES_V2 = {
     repair: true,
     breakPenalty: true,
     strongEnemies: true,
-    gearLook: false,
+    gearLook: true,
     /** 층 이름 표시와 BGM. 층별 색과 무늬는 이미 적용했다 (LAYERS) */
     layerNamesAndMusic: false,
     rankingFlags: false,

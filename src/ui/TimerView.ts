@@ -1,6 +1,7 @@
 import * as Phaser from 'phaser';
 import { COLORS, TIMER } from '../config/theme';
 import { getSecondsLeft, isTimeLow, type TimeState } from '../core/timeLimit';
+import { getSettings } from '../services/settings';
 import { FloatingText } from './FloatingText';
 import { addText } from './view';
 
@@ -30,7 +31,10 @@ export class TimerView {
       this.text.setColor(low ? COLORS.timeLowText : COLORS.text);
     }
     const dimmed =
-      low && state.timeLeftMs > 0 && Math.floor(state.timeLeftMs / TIMER.blinkMs) % 2 === 0;
+      low &&
+      !getSettings().reduceFlash &&
+      state.timeLeftMs > 0 &&
+      Math.floor(state.timeLeftMs / TIMER.blinkMs) % 2 === 0;
     this.text.setAlpha(dimmed ? TIMER.blinkAlpha : 1);
   }
 

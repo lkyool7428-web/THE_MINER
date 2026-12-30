@@ -1,7 +1,8 @@
 import * as Phaser from 'phaser';
 import { COMBAT, SCREEN, type Material } from '../config/balance';
-import { COLORS, HUD, MATERIAL_COLORS } from '../config/theme';
+import { COLORS, HUD } from '../config/theme';
 import type { RunState } from '../core/run';
+import { TEXTURE } from './art/textures';
 import { addDiamond } from './diamond';
 import { formatDepth, MATERIAL_NAMES, MATERIALS } from './labels';
 import { addText } from './view';
@@ -9,7 +10,7 @@ import { addText } from './view';
 /** 화면 위쪽의 깊이, 재료 개수, 체력 */
 export class Hud {
   private readonly depthText: Phaser.GameObjects.Text;
-  private readonly diamond: Phaser.GameObjects.Graphics;
+  private readonly diamond: Phaser.GameObjects.Image;
   private readonly hpFill: Phaser.GameObjects.Rectangle;
   private readonly hpText: Phaser.GameObjects.Text;
   private readonly materialTexts: Record<Material, Phaser.GameObjects.Text>;
@@ -29,13 +30,9 @@ export class Hud {
 
     const addMaterial = (material: Material) => {
       const x = centerX + (MATERIALS.indexOf(material) - 1) * HUD.materialGap;
-      scene.add.rectangle(
-        x - HUD.iconToText * 2,
-        HUD.materialY,
-        HUD.iconSize,
-        HUD.iconSize,
-        MATERIAL_COLORS[material],
-      );
+      scene.add
+        .image(x - HUD.iconToText * 2, HUD.materialY, TEXTURE.oreIcon(material))
+        .setDisplaySize(HUD.iconSize, HUD.iconSize);
       return addText(scene, x - HUD.iconToText, HUD.materialY, '', 18).setOrigin(0, 0.5);
     };
     this.materialTexts = {

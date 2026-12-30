@@ -1,42 +1,76 @@
 import * as Phaser from 'phaser';
 import { SHARDS } from '../config/theme';
+import type { SHARD_SHAPES } from './art/lightArt';
+import { TEXTURE } from './art/textures';
+import type { FrameBudget } from './frameBudget';
 
-/** 튀어 나가는 파편. 만들어 둔 조각을 돌려 써서 연타 중에도 개수가 늘지 않는다 */
+interface Piece {
+  readonly image: Phaser.GameObjects.Image;
+  velocityX: number;
+  velocityY: number;
+  spin: number;
+  leftMs: number;
+}
+
+export interface ShardLook {
+  readonly shape: (typeof SHARD_SHAPES)[number];
+  readonly colors: readonly number[];
+}
+
+/** 튀어 올랐다 떨어지는 파편. 만들어 둔 조각을 돌려 써서 연타 중에도 개수가 늘지 않는다 */
 export class Shards {
-  private readonly pieces: readonly Phaser.GameObjects.Rectangle[];
+  private readonly pieces: readonly Piece[];
   private next = 0;
 
-  constructor(private readonly scene: Phaser.Scene) {
-    this.pieces = Array.from({ length: SHARDS.poolSize }, () =>
-      scene.add.rectangle(0, 0, 1, 1).setVisible(false),
-    );
+  constructor(
+    scene: Phaser.Scene,
+    private readonly budget: FrameBudget,
+  ) {
+    this.pieces = Array.from({ length: SHARDS.poolSize }, () => ({
+      image: scene.add.image(0, 0, TEXTURE.shard('rock')).setVisible(false),
+      velocityX: 0,
+      velocityY: 0,
+      spin: 0,
+      leftMs: 0,
+    }));
   }
 
-  burst(x: number, y: number, count: number, size: number, colors: readonly number[]): void {
-    for (let i = 0; i < count; i += 1) {
+  burst(x: number, y: number, count: number, size: number, { shape, colors }: ShardLook): void {
+    const actual = Math.max(1, Math.round(count * this.budget.shardRatio));
+    for (let i = 0; i < actual; i += 1) {
       const piece = this.pieces[this.next];
       this.next = (this.next + 1) % this.pieces.length;
       if (!piece) return;
-      const angle = Math.random() * Math.PI * 2;
-      const distance = SHARDS.distance * (0.4 + Math.random()) * (size / SHARDS.size);
-      this.scene.tweens.killTweensOf(piece);
-      piece
-        .setPosition(x, y)
-        .setSize(size, size)
-        .setFillStyle(colors[i % colors.length])
-        .setAlpha(1)
-        .setAngle(Math.random() * 90)
+      // 위쪽으로 부채꼴처럼 퍼진다
+      const angle = -Math.PI / 2 + (Math.random() - 0.5) * 2.6;
+      const speed = SHARDS.speed * (0.4 + Math.random() * 0.9) * Math.sqrt(size / SHARDS.size);
+      piece.velocityX = Math.cos(angle) * speed;
+      piece.velocityY = Math.sin(angle) * speed;
+      piece.spin = (Math.random() - 0.5) * 16;
+      piece.leftMs = SHARDS.ms;
+      const pieceSize = size * (0.7 + Math.random() * 0.9);
+      piece.image
+        .setTexture(TEXTURE.shard(shape))
+        .setPosition(x + (Math.random() - 0.5) * 24, y)
+        .setDisplaySize(pieceSize, pieceSize)
+        .setTint(colors[i % colors.length] ?? 0xffffff)
+        .setRotation(Math.random() * Math.PI)
         .setVisible(true);
-      this.scene.tweens.add({
-        targets: piece,
-        x: x + Math.cos(angle) * distance,
-        y: y + Math.sin(angle) * distance,
-        angle: piece.angle + 180,
-        alpha: 0,
-        ease: 'Quad.easeOut',
-        duration: SHARDS.ms,
-        onComplete: () => piece.setVisible(false),
-      });
+    }
+  }
+
+  animate(deltaMs: number): void {
+    const seconds = deltaMs / 1000;
+    for (const piece of this.pieces) {
+      if (piece.leftMs <= 0) continue;
+      piece.leftMs -= deltaMs;
+      piece.velocityY += SHARDS.gravity * seconds;
+      piece.image.x += piece.velocityX * seconds;
+      piece.image.y += piece.velocityY * seconds;
+      piece.image.rotation += piece.spin * seconds;
+      piece.image
+        .setAlpha(Math.min(1, (piece.leftMs / SHARDS.ms) * 2))
+        .setVisible(piece.leftMs > 0);
     }
   }
 }

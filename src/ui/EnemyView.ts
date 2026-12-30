@@ -1,114 +1,154 @@
 import * as Phaser from 'phaser';
 import { SCREEN } from '../config/balance';
-import { COLORS, DAMAGE_TEXT, ENEMY, WORLD } from '../config/theme';
+import { COLORS, DAMAGE_TEXT, ENEMY, MINER, REDUCED, WORLD } from '../config/theme';
 import { isAttackWarning, isEnraged, isFlameNext, type Enemy, type EnemyKind } from '../core/combat';
+import { getSettings } from '../services/settings';
+import { TEXTURE } from './art/textures';
+import { createCentipede, createDragon, type Rig } from './enemyRigs';
 import { FloatingText } from './FloatingText';
 import { ENEMY_NAMES } from './labels';
 import { addText } from './view';
 
 const CENTER_X = SCREEN.width / 2;
-const SIZE = WORLD.blockSize;
-
-/** 지네 몸통 마디 [x, y]. 꼬리부터 머리 쪽으로 */
-const SEGMENTS = [
-  [-92, 34],
-  [-70, 24],
-  [-48, 30],
-  [-26, 36],
-  [-4, 30],
-  [14, 14],
-] as const;
+const RAGE_TINT = 0xffa896;
+const HURT_TINT = 0xff8a80;
+/** 맞는 순간 원래 색에 더하는 빛 */
+const HURT_GLOW = 0x5a3026;
+const DEAD_TINT = 0x8a8480;
 
 /** 적의 모습과 체력, 공격 예고 */
 export class EnemyView {
   private readonly root: Phaser.GameObjects.Container;
   private readonly body: Phaser.GameObjects.Container;
-  private readonly shapes: Readonly<Record<EnemyKind, Phaser.GameObjects.Graphics>>;
-  private readonly glow: Phaser.GameObjects.Ellipse;
-  private readonly rageAura: Phaser.GameObjects.Ellipse;
-  /** 화염 예고 때 용의 입에서 새어 나오는 불씨 */
-  private readonly embers: Phaser.GameObjects.Graphics;
-  /** 광부 쪽으로 뿜는 화염 */
-  private readonly flame: Phaser.GameObjects.Graphics;
+  private readonly rigs: Readonly<Record<EnemyKind, Rig>>;
+  /** 공격 예고와 분노를 알리는 몸 둘레의 빛 */
+  private readonly aura: Phaser.GameObjects.Image;
   private readonly warning: Phaser.GameObjects.Text;
+  private readonly status: Phaser.GameObjects.Container;
   private readonly hpFill: Phaser.GameObjects.Rectangle;
   private readonly label: Phaser.GameObjects.Text;
   private readonly damageText: FloatingText;
+  /** 광부 쪽으로 뿜는 불덩이 */
+  private readonly puffs: readonly Phaser.GameObjects.Image[];
 
-  constructor(private readonly scene: Phaser.Scene) {
-    const centerY = WORLD.groundY + SIZE / 2;
-    const hole = scene.add.rectangle(CENTER_X, centerY, SIZE, SIZE, COLORS.dim, ENEMY.holeAlpha);
-    this.glow = scene.add.ellipse(0, 0, ENEMY.glowWidth, ENEMY.glowHeight, COLORS.hpLow, 0.45);
-    this.rageAura = scene.add.ellipse(
-      0,
-      0,
-      ENEMY.glowWidth,
-      ENEMY.glowHeight,
-      COLORS.rage,
-      ENEMY.rageAlpha,
-    );
-    this.embers = scene.add.graphics();
-    this.embers.fillStyle(COLORS.flame).fillCircle(-14, 24, 12).fillCircle(14, 24, 12);
-    this.embers.fillStyle(COLORS.lavaLight).fillCircle(-10, 26, 6).fillCircle(10, 26, 6);
-    this.shapes = { centipede: this.drawCentipede(), dragon: this.drawDragon() };
-    this.body = scene.add.container(CENTER_X, centerY, [
-      this.rageAura,
-      this.glow,
-      this.shapes.centipede,
-      this.shapes.dragon,
-      this.embers,
-    ]).setScale(ENEMY.scale);
+  private kind: EnemyKind = 'centipede';
+  private enraged = false;
+  private isWarning = false;
+  private isFlameWarning = false;
+  private time = 0;
+  private windup = 0;
+  private flameGlow = 0;
+  private hurtLeftMs = 0;
+  private wasCritical = false;
+  private lungeLeftMs = 0;
+  private flameLeftMs = 0;
+  /** 0보다 크면 쓰러지는 중이다. 게임은 이미 채굴로 넘어가 있다 */
+  private deathLeftMs = 0;
+
+  constructor(scene: Phaser.Scene) {
+    const cave = scene.add
+      .image(CENTER_X, ENEMY.y, TEXTURE.glow)
+      .setTint(COLORS.dim)
+      .setDisplaySize(ENEMY.caveWidth, ENEMY.caveHeight);
+    // 두 겹으로 겹쳐 적이 있는 가운데를 더 어둡게 한다
+    const caveCore = scene.add
+      .image(CENTER_X, ENEMY.y, TEXTURE.glow)
+      .setTint(COLORS.dim)
+      .setDisplaySize(ENEMY.caveWidth, ENEMY.caveHeight);
+    this.aura = scene.add
+      .image(0, 0, TEXTURE.glow)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setDisplaySize(ENEMY.glowWidth * 1.5, ENEMY.glowHeight * 1.7);
+    this.rigs = { centipede: createCentipede(scene), dragon: createDragon(scene) };
+    this.body = scene.add
+      .container(CENTER_X, ENEMY.y, [this.aura, this.rigs.centipede.root, this.rigs.dragon.root])
+      .setScale(ENEMY.scale);
     this.warning = addText(scene, ENEMY.warningX, ENEMY.warningY, '!', 48, COLORS.dangerText);
     this.warning.setStroke('#1b1410', 6);
 
     const { barY, barWidth, barHeight } = ENEMY;
-    const barBack = scene.add.rectangle(
-      CENTER_X,
-      barY,
-      barWidth + 4,
-      barHeight + 4,
-      COLORS.hpBack,
-    );
+    const barBack = scene.add.rectangle(CENTER_X, barY, barWidth + 4, barHeight + 4, COLORS.hpBack);
     this.hpFill = scene.add
       .rectangle(CENTER_X - barWidth / 2, barY, barWidth, barHeight, COLORS.hpLow)
       .setOrigin(0, 0.5);
     this.label = addText(scene, CENTER_X, ENEMY.labelY, '', 14).setStroke('#1b1410', 4);
-    this.root = scene.add.container(0, 0, [
-      hole,
-      this.body,
-      this.warning,
-      barBack,
-      this.hpFill,
-      this.label,
-    ]);
+    this.status = scene.add.container(0, 0, [cave, caveCore, barBack, this.hpFill, this.label]);
+    this.root = scene.add.container(0, 0, [this.status, this.body, this.warning]).setVisible(false);
     // 용과 광부보다 앞에 보이도록 나중에 만든다
-    this.flame = this.drawFlame();
+    this.puffs = Array.from({ length: ENEMY.flamePuffs }, (_, i) =>
+      scene.add
+        .image(0, 0, TEXTURE.glow)
+        .setTint(i % 3 === 0 ? COLORS.lavaLight : i % 3 === 1 ? COLORS.flame : COLORS.heated)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setVisible(false),
+    );
     this.damageText = new FloatingText(scene, ENEMY.damageY, ENEMY.damageRise, ENEMY.damageMs, ENEMY.damageX);
   }
 
   update(enemy: Enemy | null): void {
-    this.root.setVisible(enemy !== null);
-    if (!enemy) return;
-    this.shapes.centipede.setVisible(enemy.kind === 'centipede');
-    this.shapes.dragon.setVisible(enemy.kind === 'dragon');
-    const warning = isAttackWarning(enemy);
-    this.warning.setVisible(warning);
-    this.glow.setVisible(warning);
-    // 화염은 색과 문구, 입가의 불씨로 보통 공격과 구별한다
-    const flameWarning = warning && isFlameNext(enemy);
-    this.warning
-      .setText(flameWarning ? '화염!' : '!')
-      .setFontSize(flameWarning ? 34 : 48)
-      .setColor(flameWarning ? COLORS.flameText : COLORS.dangerText);
-    this.glow.setFillStyle(flameWarning ? COLORS.flame : COLORS.hpLow, flameWarning ? 0.8 : 0.45);
-    this.embers.setVisible(flameWarning);
-    const enraged = isEnraged(enemy);
-    this.rageAura.setVisible(enraged);
-    this.label.setColor(enraged ? COLORS.timeLowText : COLORS.text);
-    this.hpFill.scaleX = enemy.hp / enemy.maxHp;
-    this.label.setText(
-      `${enraged ? '분노한 ' : ''}${ENEMY_NAMES[enemy.kind]} ${Math.ceil(enemy.hp)}/${Math.ceil(enemy.maxHp)}`,
-    );
+    this.status.setVisible(enemy !== null);
+    this.isWarning = enemy !== null && isAttackWarning(enemy);
+    this.isFlameWarning = this.isWarning && enemy !== null && isFlameNext(enemy);
+    this.warning.setVisible(this.isWarning);
+    if (enemy) {
+      this.deathLeftMs = 0;
+      this.kind = enemy.kind;
+      this.enraged = isEnraged(enemy);
+      // 화염은 색과 문구, 입가의 불빛으로 보통 공격과 구별한다
+      this.warning
+        .setText(this.isFlameWarning ? '화염!' : '!')
+        .setFontSize(this.isFlameWarning ? 34 : 48)
+        .setColor(this.isFlameWarning ? COLORS.flameText : COLORS.dangerText);
+      this.label.setColor(this.enraged ? COLORS.timeLowText : COLORS.text);
+      this.hpFill.scaleX = enemy.hp / enemy.maxHp;
+      this.label.setText(
+        `${this.enraged ? '분노한 ' : ''}${ENEMY_NAMES[enemy.kind]} ${Math.ceil(enemy.hp)}/${Math.ceil(enemy.maxHp)}`,
+      );
+    }
+    this.root.setVisible(enemy !== null || this.deathLeftMs > 0);
+  }
+
+  /** 매 프레임 자세를 맞춘다. 게임이 멈춘 동안에는 부르지 않는다 */
+  animate(deltaMs: number): void {
+    this.animateFlame(deltaMs);
+    if (!this.root.visible) return;
+    this.time += (deltaMs / 1000) * (this.enraged ? ENEMY.rageSpeed : 1);
+    const step = deltaMs / ENEMY.windupMs;
+    this.windup = Phaser.Math.Clamp(this.windup + (this.isWarning ? step : -step), 0, 1);
+    this.flameGlow = Phaser.Math.Clamp(this.flameGlow + (this.isFlameWarning ? step : -step), 0, 1);
+    this.hurtLeftMs = Math.max(0, this.hurtLeftMs - deltaMs);
+    this.lungeLeftMs = Math.max(0, this.lungeLeftMs - deltaMs);
+
+    let death = 0;
+    if (this.deathLeftMs > 0) {
+      this.deathLeftMs -= deltaMs;
+      if (this.deathLeftMs <= 0) {
+        this.root.setVisible(false);
+        return;
+      }
+      death = 1 - this.deathLeftMs / ENEMY.deathMs;
+    }
+    const hurt = this.hurtLeftMs / ENEMY.hurtMs;
+    // 순식간에 덮쳤다가 천천히 물러난다
+    const lunge = Math.sin(Math.PI * (this.lungeLeftMs / ENEMY.lungeMs) ** 2);
+    for (const kind of ['centipede', 'dragon'] as const) {
+      this.rigs[kind].root.setVisible(kind === this.kind);
+    }
+    const rig = this.rigs[this.kind];
+    rig.apply({
+      time: this.time,
+      windup: this.windup,
+      lunge,
+      hurt,
+      flame: this.flameGlow,
+      death,
+      enraged: this.enraged,
+    });
+    this.body
+      .setY(ENEMY.y + hurt * ENEMY.hurtOffset + this.windup * 5 - lunge * ENEMY.lungeOffset)
+      .setAlpha(1 - death ** 2);
+    this.tintBody(rig, death);
+    this.updateAura(death);
   }
 
   playHurt(damage: number, critical: number): void {
@@ -118,82 +158,63 @@ export class EnemyView {
     } else {
       this.damageText.show(`-${damage}`);
     }
-    this.moveBody(ENEMY.hurtOffset, ENEMY.hurtMs);
+    this.hurtLeftMs = ENEMY.hurtMs;
+    this.wasCritical = critical > 1;
   }
 
   playAttack(flame: boolean): void {
-    this.moveBody(-ENEMY.lungeOffset, ENEMY.lungeMs);
-    if (!flame) return;
-    this.scene.tweens.killTweensOf(this.flame);
-    this.flame.setAlpha(1).setScale(0.4);
-    this.scene.tweens.add({
-      targets: this.flame,
-      scale: { value: 1, ease: 'Quad.easeOut' },
-      // 다 뿜을 때까지 또렷하다가 끝에서 사라진다
-      alpha: { value: 0, ease: 'Cubic.easeIn' },
-      duration: ENEMY.flameMs,
+    this.lungeLeftMs = ENEMY.lungeMs;
+    if (flame) this.flameLeftMs = ENEMY.flameMs;
+  }
+
+  /** 쓰러지는 모습. 적이 사라진 상태로 update를 부르기 전에 부른다 */
+  playDeath(): void {
+    this.deathLeftMs = ENEMY.deathMs;
+    this.lungeLeftMs = 0;
+  }
+
+  private tintBody({ images }: Rig, death: number): void {
+    const justHit = ENEMY.hurtMs - this.hurtLeftMs < ENEMY.flashMs;
+    let tint = this.enraged ? RAGE_TINT : 0xffffff;
+    let mode = Phaser.TintModes.MULTIPLY;
+    if (death > 0) {
+      tint = DEAD_TINT;
+    } else if (justHit && getSettings().reduceFlash) {
+      tint = HURT_TINT;
+    } else if (justHit) {
+      // 연타 중에 계속 하얗게 보이지 않도록 크리티컬만 번쩍인다
+      tint = this.wasCritical ? 0xffffff : HURT_GLOW;
+      mode = this.wasCritical ? Phaser.TintModes.FILL : Phaser.TintModes.ADD;
+    }
+    for (const image of images) image.setTint(tint).setTintMode(mode);
+  }
+
+  private updateAura(death: number): void {
+    const pulse = getSettings().reduceFlash ? 0.8 : 0.75 + Math.sin(this.time * 5) * 0.25;
+    const color = this.isFlameWarning ? COLORS.flame : this.isWarning ? COLORS.hpLow : COLORS.rage;
+    const strength = this.isWarning ? this.windup : this.enraged ? ENEMY.rageAlpha * pulse : 0;
+    this.aura.setTint(color).setAlpha(strength * (1 - death));
+  }
+
+  /** 불덩이가 입에서 차례로 나와 광부를 덮는다 */
+  private animateFlame(deltaMs: number): void {
+    if (this.flameLeftMs <= 0) return;
+    this.flameLeftMs -= deltaMs;
+    const elapsed = 1 - Math.max(0, this.flameLeftMs) / ENEMY.flameMs;
+    const strength = getSettings().reduceFlash ? REDUCED.flameAlpha : 1;
+    const fromY = ENEMY.y - 14;
+    const toY = WORLD.groundY - 62;
+    this.puffs.forEach((puff, i) => {
+      const progress = (elapsed - (i / this.puffs.length) * 0.5) / 0.5;
+      const visible = progress > 0 && progress < 1;
+      puff.setVisible(visible);
+      if (!visible) return;
+      const spread = Math.sin(i * 2.4) * 46 * progress;
+      const size = 26 + progress * 74;
+      puff
+        .setPosition(CENTER_X + (MINER.x - CENTER_X) * progress + spread, fromY + (toY - fromY) * progress)
+        .setDisplaySize(size, size)
+        .setAlpha((1 - progress ** 3) * strength);
     });
-  }
-
-  /** 몸을 offset만큼 밀었다가 제자리로 돌려놓는다 */
-  private moveBody(offset: number, duration: number): void {
-    const homeY = WORLD.groundY + SIZE / 2;
-    this.scene.tweens.killTweensOf(this.body);
-    this.body.y = homeY + offset;
-    this.scene.tweens.add({ targets: this.body, y: homeY, duration });
-  }
-
-  private drawFlame(): Phaser.GameObjects.Graphics {
-    const g = this.scene.add.graphics({ x: CENTER_X, y: WORLD.groundY + SIZE / 2 });
-    g.fillStyle(COLORS.flame)
-      .fillTriangle(-14, 0, 14, 0, 0, -130)
-      .fillTriangle(-14, 0, 6, 0, -58, -104)
-      .fillTriangle(14, 0, -6, 0, 58, -104);
-    g.fillStyle(COLORS.lavaLight)
-      .fillTriangle(-8, 0, 8, 0, 0, -92)
-      .fillTriangle(-8, 0, 4, 0, -36, -72)
-      .fillTriangle(8, 0, -4, 0, 36, -72);
-    return g.setAlpha(0);
-  }
-
-  private drawCentipede(): Phaser.GameObjects.Graphics {
-    const g = this.scene.add.graphics();
-    g.lineStyle(4, COLORS.centipedeLeg);
-    for (const [x, y] of SEGMENTS) {
-      g.lineBetween(x, y, x - 8, y + 24).lineBetween(x, y, x + 8, y + 24);
-      g.lineBetween(x, y, x - 8, y - 22).lineBetween(x, y, x + 6, y - 22);
-    }
-    for (const [x, y] of SEGMENTS) {
-      g.fillStyle(COLORS.centipede).fillCircle(x, y, 16);
-      g.fillStyle(COLORS.centipedeLight).fillCircle(x, y, 8);
-    }
-    // 머리, 더듬이, 턱, 눈
-    g.lineStyle(3, COLORS.centipedeLeg);
-    g.lineBetween(30, -24, 14, -46).lineBetween(46, -24, 62, -46);
-    g.fillStyle(COLORS.centipedeLight)
-      .fillTriangle(26, 6, 34, 6, 34, 24)
-      .fillTriangle(42, 6, 50, 6, 42, 24);
-    g.fillStyle(COLORS.centipedeHead).fillCircle(38, -8, 22);
-    g.fillStyle(COLORS.eye).fillCircle(30, -10, 5).fillCircle(46, -10, 5);
-    return g;
-  }
-
-  private drawDragon(): Phaser.GameObjects.Graphics {
-    const g = this.scene.add.graphics();
-    for (const side of [-1, 1]) {
-      // 날개와 뿔
-      g.fillStyle(COLORS.dragonWing)
-        .fillTriangle(side * 24, 10, side * 118, -44, side * 84, 22)
-        .fillTriangle(side * 24, 10, side * 84, 22, side * 52, 44);
-      g.fillStyle(COLORS.horn).fillTriangle(side * 14, -26, side * 30, -20, side * 36, -56);
-    }
-    g.fillStyle(COLORS.dragon).fillRect(-32, -28, 64, 44).fillRect(-22, 14, 44, 30);
-    g.fillStyle(COLORS.dragonLight).fillRect(-16, 22, 32, 18);
-    g.fillStyle(COLORS.eye)
-      .fillTriangle(-26, -16, -8, -6, -24, -2)
-      .fillTriangle(26, -16, 8, -6, 24, -2);
-    g.fillStyle(COLORS.crack).fillRect(-12, 26, 6, 5).fillRect(6, 26, 6, 5);
-    g.fillStyle(COLORS.horn).fillTriangle(-20, 44, -10, 44, -15, 54).fillTriangle(20, 44, 10, 44, 15, 54);
-    return g;
   }
 }

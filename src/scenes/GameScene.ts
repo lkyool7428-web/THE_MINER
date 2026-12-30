@@ -1,6 +1,6 @@
 import * as Phaser from 'phaser';
 import { REQUIRED_PICKAXE, RULES_V2, type Material } from '../config/balance';
-import { COLORS, NOTICE, RESULT, RENDER_SCALE, SHAKE } from '../config/theme';
+import { COLORS, NOTICE, REDUCED, RESULT, RENDER_SCALE, SHAKE } from '../config/theme';
 import { craft, repair, type GearSlot, type WearResult } from '../core/gear';
 import { GameClock } from '../core/gameClock';
 import { isOre } from '../core/mining';
@@ -25,6 +25,7 @@ import { CraftWindow } from '../ui/CraftWindow';
 import { addDevPanel } from '../ui/DevPanel';
 import { EnemyView } from '../ui/EnemyView';
 import { FloatingText } from '../ui/FloatingText';
+import { FrameBudget } from '../ui/frameBudget';
 import { GearBar } from '../ui/GearBar';
 import { Hud } from '../ui/Hud';
 import { ENEMY_NAMES, formatGained, getGearName, SLOT_NAMES } from '../ui/labels';
@@ -32,6 +33,7 @@ import { MineView } from '../ui/MineView';
 import { TimerView } from '../ui/TimerView';
 import { setupCamera } from '../ui/view';
 import { createRunId } from '../services/ranking';
+import { getSettings } from '../services/settings';
 import type { ResultData } from './ResultScene';
 
 export class GameScene extends Phaser.Scene {
@@ -48,6 +50,9 @@ export class GameScene extends Phaser.Scene {
   private gearBar!: GearBar;
   private craftWindow!: CraftWindow;
   private notice!: FloatingText;
+  private budget!: FrameBudget;
+  /** 진행 중인 흔들림. 약한 흔들림이 강한 흔들림을 끊지 않게 한다 */
+  private shaking = { until: 0, intensity: 0 };
 
   constructor() {
     super('Game');
@@ -62,7 +67,9 @@ export class GameScene extends Phaser.Scene {
     this.clock = new GameClock(performance.now());
 
     setupCamera(this);
-    this.mine = new MineView(this);
+    this.budget = new FrameBudget();
+    this.shaking = { until: 0, intensity: 0 };
+    this.mine = new MineView(this, this.budget);
     this.enemyView = new EnemyView(this);
     this.hud = new Hud(this);
     this.timer = new TimerView(this);
@@ -106,10 +113,14 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
-  override update(): void {
+  override update(_time: number, deltaMs: number): void {
     const paused = document.hidden || this.craftWindow.isOpen;
     const elapsedMs = this.clock.step(performance.now(), paused);
-    if (paused || isOver(this.run)) return;
+    this.budget.addFrame(deltaMs);
+    if (paused) return;
+    this.mine.animate(deltaMs);
+    this.enemyView.animate(deltaMs);
+    if (isOver(this.run)) return;
     const attacks = tick(this.run, elapsedMs);
     if (attacks.length > 0) {
       for (const attack of attacks) this.showEnemyAttack(attack);
@@ -147,7 +158,7 @@ export class GameScene extends Phaser.Scene {
 
   private showMining(hit: MineResult, depth: number): void {
     this.mine.playHit(hit, depth);
-    if (hit.critical > 1) this.shake('critical');
+    this.shake(hit.critical > 1 ? 'critical' : 'hit');
     this.showWear('pickaxe', hit.pickaxeWear);
     this.showPenalty(hit);
     this.showGain(hit);
@@ -182,19 +193,25 @@ export class GameScene extends Phaser.Scene {
 
   private shake(kind: keyof typeof SHAKE): void {
     const { ms, intensity } = SHAKE[kind];
+    const now = performance.now();
+    if (now < this.shaking.until && intensity < this.shaking.intensity) return;
+    this.shaking = { until: now + ms, intensity };
+    const reduced = getSettings().reduceShake ? REDUCED.shake : 1;
     // Phaser는 흔들림에 카메라 확대 배율을 두 번 곱하므로 미리 나눠 둔다
-    this.cameras.main.shake(ms, intensity / RENDER_SCALE ** 2, true);
+    this.cameras.main.shake(ms, (intensity * reduced) / RENDER_SCALE ** 2, true);
   }
 
   private showPlayerAttack(result: Extract<TapResult, { type: 'attack' }>): void {
     this.mine.playSwing();
     this.enemyView.playHurt(result.damage, result.critical);
-    if (result.critical > 1) this.shake('critical');
+    this.mine.playEnemyShards(result.defeated !== null);
+    this.shake(result.critical > 1 ? 'critical' : 'hit');
     this.showWear('sword', result.swordWear);
     if (result.enraged && this.run.enemy) {
       this.notice.show(`${ENEMY_NAMES[this.run.enemy.kind]} 분노! 공격이 빨라져요`, COLORS.dangerText);
     }
     if (result.defeated) {
+      this.enemyView.playDeath();
       const { kind, healed } = result.defeated;
       this.notice.show(`${ENEMY_NAMES[kind]} 처치!`, COLORS.warnText);
       if (healed > 0) this.mine.showPopup(`체력 +${healed}`, COLORS.healText);

@@ -26,6 +26,36 @@ export function saveNickname(nickname: string): void {
   }
 }
 
+export interface Settings {
+  readonly reduceShake: boolean;
+  readonly reduceFlash: boolean;
+}
+
+const SETTINGS_KEY = 'blue-diamond-mine.settings';
+
+/** 기기에 저장된 설정. 없거나 망가진 값은 꺼진 것으로 본다 */
+export function loadSettings(getStorage: () => RecordStorage = () => localStorage): Settings {
+  try {
+    const saved = JSON.parse(getStorage().getItem(SETTINGS_KEY) ?? 'null') as Partial<
+      Record<keyof Settings, unknown>
+    > | null;
+    return { reduceShake: saved?.reduceShake === true, reduceFlash: saved?.reduceFlash === true };
+  } catch {
+    return { reduceShake: false, reduceFlash: false };
+  }
+}
+
+export function saveSettings(
+  settings: Settings,
+  getStorage: () => RecordStorage = () => localStorage,
+): void {
+  try {
+    getStorage().setItem(SETTINGS_KEY, JSON.stringify(settings));
+  } catch {
+    // 저장하지 못해도 이번에 켠 동안에는 적용된다
+  }
+}
+
 /** 기기에 저장된 최고 기록. 없거나 값이 망가졌거나 저장소를 쓸 수 없으면 null */
 export function loadBest(getStorage: () => RecordStorage = () => localStorage): BestRecord | null {
   try {

@@ -5,6 +5,7 @@ import { loadBest } from '../services/storage';
 import { Button } from '../ui/Button';
 import { addDiamond } from '../ui/diamond';
 import { formatDepth } from '../ui/labels';
+import { SettingsWindow } from '../ui/SettingsWindow';
 import { addText, setupCamera } from '../ui/view';
 
 const CENTER_X = SCREEN.width / 2;
@@ -38,12 +39,20 @@ export class TitleScene extends Phaser.Scene {
     });
 
     new Button(this, {
-      x: CENTER_X,
+      x: CENTER_X - 52,
       y: 492,
-      width: 200,
+      width: 96,
       height: 50,
       label: '랭킹',
       onClick: () => this.scene.start('Ranking'),
+    });
+    new Button(this, {
+      x: CENTER_X + 52,
+      y: 492,
+      width: 96,
+      height: 50,
+      label: '설정',
+      onClick: () => settingsWindow.open(),
     });
 
     const best = loadBest();
@@ -70,5 +79,7 @@ export class TitleScene extends Phaser.Scene {
         onClick: () => this.scene.start('Dev'),
       });
     }
+    // 버튼보다 앞에 보이도록 마지막에 만든다
+    const settingsWindow = new SettingsWindow(this);
   }
 }

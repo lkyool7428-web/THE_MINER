@@ -12,6 +12,7 @@ import {
   MATERIALS,
   SLOT_NAMES,
 } from './labels';
+import { SettingsWindow } from './SettingsWindow';
 import { addText } from './view';
 
 interface Cell {
@@ -65,10 +66,15 @@ export class CraftWindow {
       })),
     );
     const closeButton = new Button(scene, {
-      x: CENTER_X,
       ...close,
       label: '닫기',
       onClick: () => this.close(),
+    });
+    // 제작 창이 게임을 멈춰 주므로 판 중간에도 여기서 설정을 바꿀 수 있다
+    const settingsButton = new Button(scene, {
+      ...CRAFT_WINDOW.settings,
+      label: '설정',
+      onClick: () => settingsWindow.open(),
     });
 
     this.root = scene.add
@@ -79,9 +85,11 @@ export class CraftWindow {
         this.owned,
         ...Object.values(this.current),
         ...this.cells.flatMap(({ button }) => button.parts),
+        ...settingsButton.parts,
         ...closeButton.parts,
       ])
       .setVisible(false);
+    const settingsWindow = new SettingsWindow(scene);
   }
 
   get isOpen(): boolean {

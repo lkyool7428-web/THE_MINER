@@ -61,6 +61,14 @@ export function isLowDurability(gear: Gear, slot: GearSlot): boolean {
   return durability <= getMaxDurability(slot, tier) * DURABILITY_WARNING_RATIO;
 }
 
+/** 장비에 보이는 균열 단계. 0은 멀쩡한 상태이고 내구도가 기준 이하로 떨어질 때마다 1씩 오른다 */
+export function getGearCrackStage(gear: Gear, slot: GearSlot): number {
+  const { tier, durability } = gear[slot];
+  if (tier === 'basic') return 0;
+  const max = getMaxDurability(slot, tier);
+  return RULES_V2.gearCrackRatios.filter((ratio) => durability <= max * ratio).length;
+}
+
 /** 임계 돌파 중인지. 갑옷과 닳지 않는 기본 장비에는 없다 */
 export function isOverdrive(gear: Gear, slot: GearSlot): boolean {
   const { tier, durability } = gear[slot];
