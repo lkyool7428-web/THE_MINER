@@ -18,7 +18,7 @@ export class TitleScene extends Phaser.Scene {
     setupCamera(this);
     this.add.rectangle(0, 0, SCREEN.width, SCREEN.height, COLORS.shaft).setOrigin(0);
     addDiamond(this, CENTER_X, 195);
-    addText(this, CENTER_X, 310, '블루 다이아 광산', 36);
+    addText(this, CENTER_X, 310, 'THE MINER', 36);
     addText(
       this,
       CENTER_X,

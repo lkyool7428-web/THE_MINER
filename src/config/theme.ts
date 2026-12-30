@@ -65,10 +65,10 @@ export const GEAR_COLORS: Readonly<Record<GearTier, number>> = {
 };
 
 export const HUD = {
-  height: 128,
-  depthY: 28,
-  materialY: 70,
-  hpBar: { y: 106, width: 320, height: 22 },
+  height: 110,
+  depthY: 24,
+  materialY: 60,
+  hpBar: { y: 91, width: 320, height: 22 },
   diamondGap: 24,
   diamondScale: 0.24,
   materialGap: 100,
@@ -77,16 +77,23 @@ export const HUD = {
 } as const;
 
 export const WORLD = {
-  blockSize: 96,
+  /** 캐는 블록과 미리 보이는 5칸이 장비 표시줄 위까지 꼭 맞게 들어가는 크기 */
+  blockSize: 56,
   /** 플레이어가 서 있는 높이. 캐는 블록의 윗면 */
-  groundY: 380,
+  groundY: 208,
+  minerScale: 0.85,
+  /** 파지 않는 양옆 칸을 어둡게 하는 정도 */
+  sideShade: 0.3,
+  blockBarInset: 5,
+  blockBarHeight: 5,
   scrollMs: 110,
   hitMs: 70,
   hitOffset: 5,
   swingAngle: 55,
   popupMs: 800,
-  popupRise: 50,
-  popupY: 270,
+  popupRise: 28,
+  popupX: 270,
+  popupY: 176,
 } as const;
 
 /** 화면 아래쪽의 장비 상태와 제작 버튼 */
@@ -102,19 +109,20 @@ export const GEAR_BAR = {
   button: { x: 312, y: 592, width: 76, height: 64 },
 } as const;
 
-export const NOTICE = { y: 172, rise: 16, ms: 1800 } as const;
+export const NOTICE = { y: 132, rise: 8, ms: 1800 } as const;
 
 export const ENEMY = {
-  barY: 494,
+  scale: 0.8,
+  barY: 306,
   barWidth: 200,
   barHeight: 10,
-  labelY: 518,
-  warningX: 60,
-  warningY: 340,
+  labelY: 328,
+  warningX: 100,
+  warningY: 176,
   glowWidth: 230,
   glowHeight: 120,
-  damageX: 296,
-  damageY: 380,
+  damageX: 300,
+  damageY: 236,
   damageRise: 30,
   damageMs: 400,
   hurtOffset: 6,

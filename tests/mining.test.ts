@@ -7,7 +7,7 @@ import {
   rollBlockKind,
   type BlockKind,
 } from '../src/core/mining';
-import type { GearTier } from '../src/config/balance';
+import { DIAMOND, MINE_VIEW, type GearTier } from '../src/config/balance';
 import { getMaxDurability } from '../src/core/gear';
 import { createRng, type Rng } from '../src/core/rng';
 
@@ -140,5 +140,34 @@ describe('채굴', () => {
     const result = hitBlock(state, SOIL);
     expect(result.broken?.gained).toBe(2);
     expect(result.pickaxeWear.brokeTo).toBe('basic');
+  });
+});
+
+describe('미리 보이는 블록', () => {
+  it('아래 5칸이 보이고, 보였던 블록이 순서대로 올라온다', () => {
+    const rng = createRng(3);
+    const state = createMiningState(rng, 95);
+    for (let i = 0; i < 40; i += 1) {
+      expect(state.upcoming).toHaveLength(MINE_VIEW.previewRows);
+      const expected = [...state.upcoming];
+      const { depth } = state;
+      state.block.hp = 1;
+      hitBlock(state, rng);
+      expect(state.depth).toBe(depth + 1);
+      expect([state.block, ...state.upcoming.slice(0, -1)]).toEqual(expected);
+    }
+  });
+
+  it('미리 보이는 블록의 체력은 그 깊이의 체력이다', () => {
+    const { upcoming } = createMiningState(SOIL, 97);
+    expect(upcoming.map((block) => block.maxHp)).toEqual([3, 3, 6, 6, 6]);
+  });
+
+  it('다이아몬드가 나올 자리에는 얻지 못할 광석을 보여주지 않는다', () => {
+    const ore = fixed(0);
+    const state = createMiningState(ore, DIAMOND.depth - 2);
+    expect(state.upcoming.map((block) => block.kind)).toEqual([
+      'stone', 'soil', 'stone', 'stone', 'stone',
+    ]);
   });
 });

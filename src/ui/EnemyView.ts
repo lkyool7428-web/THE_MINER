@@ -39,7 +39,7 @@ export class EnemyView {
       this.glow,
       this.shapes.centipede,
       this.shapes.dragon,
-    ]);
+    ]).setScale(ENEMY.scale);
     this.warning = addText(scene, ENEMY.warningX, ENEMY.warningY, '!', 48, COLORS.dangerText);
     this.warning.setStroke('#1b1410', 6);
 

@@ -3,6 +3,7 @@ import {
   DIAMOND,
   GEAR_TIERS,
   MATERIALS_PER_ORE,
+  MINE_VIEW,
   PICKAXES,
   REQUIRED_PICKAXE,
   type DepthZone,
@@ -24,6 +25,8 @@ export interface MiningState {
   /** 지금까지 내려간 깊이(m). 바로 아래 블록의 깊이이기도 하다 */
   depth: number;
   block: Block;
+  /** 그 아래에 이어지는 블록. 위에서부터 순서대로이며 화면에 미리 보인다 */
+  readonly upcoming: Block[];
   readonly gear: Gear;
   readonly materials: Materials;
 }
@@ -73,7 +76,9 @@ export function canCollect(pickaxe: GearTier, material: Material): boolean {
 
 function createBlock(depth: number, rng: Rng): Block {
   const maxHp = getBlockHp(depth);
-  return { kind: rollBlockKind(depth, rng), maxHp, hp: maxHp };
+  // 용을 이기면 다이아몬드로 바뀔 자리라, 얻지 못할 광석이 미리 보이지 않게 한다
+  const kind = depth === DIAMOND.depth ? 'soil' : rollBlockKind(depth, rng);
+  return { kind, maxHp, hp: maxHp };
 }
 
 export function createDiamondBlock(): Block {
@@ -84,6 +89,9 @@ export function createMiningState(rng: Rng, depth = 0): MiningState {
   return {
     depth,
     block: createBlock(depth, rng),
+    upcoming: Array.from({ length: MINE_VIEW.previewRows }, (_, index) =>
+      createBlock(depth + index + 1, rng),
+    ),
     gear: createGear(),
     materials: { stone: 0, silver: 0, gold: 0 },
   };
@@ -106,6 +114,7 @@ export function hitBlock(state: MiningState, rng: Rng): HitResult {
     state.materials[kind] += gained;
   }
   state.depth += 1;
-  state.block = createBlock(state.depth, rng);
+  state.upcoming.push(createBlock(state.depth + state.upcoming.length, rng));
+  state.block = state.upcoming.shift() ?? createBlock(state.depth, rng);
   return { broken: { kind, gained }, pickaxeWear };
 }

@@ -1,5 +1,5 @@
 // 게임의 모든 수치. GAME_DESIGN.md와 항상 함께 고친다.
-// 장비, 전투, 랭킹 수치는 이후 단계에서 사용한다.
+// 1~7장의 수치가 지금 적용되는 규칙이고, 8장의 수치는 맨 아래 RULES_V2에 모아 두었다.
 
 export type Material = 'stone' | 'silver' | 'gold';
 export type GearTier = 'basic' | 'stone' | 'silver' | 'gold';
@@ -27,6 +27,13 @@ export const SCORE_PER_METER = 1;
 
 // ── 2장. 채굴 ───────────────────────────────────
 export const MATERIALS_PER_ORE = 2;
+
+/** 광산 화면 구성 (8-1). 플레이어는 가운데 줄만 판다 */
+export const MINE_VIEW = {
+  columns: 5,
+  /** 지금 캐는 블록 아래로 미리 보이는 칸 수 */
+  previewRows: 5,
+} as const;
 
 export interface DepthZone {
   /** 이 깊이(m)부터 적용 */
@@ -131,4 +138,116 @@ export const RANKING = {
   maxPlayMs: 86_400_000,
   /** 등록 요청 제한. 실제 제한은 supabase/migrations의 submit_score가 한다 */
   rateLimit: { perClient: 10, clientWindowMinutes: 10, total: 120, totalWindowMinutes: 1 },
+} as const;
+
+// ── 8장. 6단계 확장 규칙 (규칙 버전 2) ──────────
+// 수치만 정리해 둔 것이다. enabled가 false인 규칙은 아직 게임에 적용하지 않는다.
+// 규칙을 구현하는 단계에서 해당 값을 true로 바꾼다.
+export const RULES_V2 = {
+  version: 2,
+
+  enabled: {
+    critical: false,
+    fever: false,
+    chainBreak: false,
+    specialBlocks: false,
+    tierPenalty: false,
+    overdrive: false,
+    repair: false,
+    breakPenalty: false,
+    strongEnemies: false,
+    gearLook: false,
+    layers: false,
+    rankingFlags: false,
+    versionedRanking: false,
+  },
+
+  // 8-2. 크리티컬, 피버, 연쇄 파쇄
+  critical: {
+    chance: 0.1,
+    /** 크리티컬이 터졌을 때 배율별 확률. 합은 1 */
+    multipliers: [
+      { multiplier: 2, chance: 0.5 },
+      { multiplier: 3, chance: 0.3 },
+      { multiplier: 4, chance: 0.15 },
+      { multiplier: 5, chance: 0.05 },
+    ],
+  },
+  fever: {
+    gaugePerHit: 1,
+    gaugeMax: 60,
+    durationMs: 5000,
+    damageMultiplier: 3,
+    /** 연출용. 피해에 다시 곱하지 않는다 */
+    swingSpeedMultiplier: 3,
+  },
+  chainBreak: {
+    comboStep: 50,
+    /** 50, 100, 150콤보에 깨지는 칸 수(현재 블록 포함). 그 뒤로는 마지막 값을 쓴다 */
+    blocksByStep: [3, 5, 7],
+    comboTimeoutMs: 1500,
+  },
+  /** 연쇄 파쇄와 낙하로 지나친 광석에서 얻는 재료 */
+  materialsPerPassedOre: 1,
+
+  // 8-3. 특수 블록. 일반 흙이 나올 자리에 chance 확률로 나온다
+  specialBlocks: {
+    tnt: { fromDepth: 50, chance: 0.015, blastSize: 5, fallMeters: 10 },
+    water: { fromDepth: 100, chance: 0.015, heal: 10 },
+    lava: { fromDepth: 300, chance: 0.015, damage: 10, armorWear: 1, fallMeters: 5 },
+  },
+
+  // 8-4. 내구도와 도박
+  tierPenalty: {
+    /** 광석 등급이 곡괭이보다 이만큼 이상 높을 때 적용한다 */
+    minTierGap: 2,
+    durabilityLoss: 5,
+    /** 내구도가 무한인 나무 곡괭이는 대신 힘이 줄어든다 */
+    basicPowerMultiplier: 0.5,
+  },
+  overdrive: {
+    maxDurabilityRatio: 0.1,
+    damageMultiplier: 2,
+    criticalChance: 0.3,
+    materialsPerOre: 4,
+  },
+  repair: {
+    cost: { pickaxe: 5, sword: 4, armor: 6 },
+    restoreRatio: 0.5,
+  },
+  /** 부서져 한 등급 내려간 장비에 남는 내구도 비율 */
+  brokenGearDurabilityRatio: 0.5,
+
+  // 8-5. 강화된 빌런. 등장 간격과 처치 회복은 4장 그대로다
+  enemies: {
+    centipede: {
+      hp: { base: 80, perMeter: 0.6 },
+      attack: { base: 10, perMeter: 0.026 },
+    },
+    dragon: {
+      hp: { base: 180, perMeter: 0.75 },
+      attack: { base: 14, perMeter: 0.02 },
+    },
+    rage: { belowHpRatio: 0.3, attackIntervalMs: 1500 },
+    dragonFlame: { everyAttacks: 3, damageMultiplier: 1.5 },
+  },
+
+  // 8-6. 장비 외형. 내구도가 이 비율 이하가 될 때마다 균열이 늘어난다
+  gearCrackRatios: [0.5, 0.2],
+
+  // 8-7. 층과 분위기
+  layers: [
+    { fromDepth: 0, name: '지하층' },
+    { fromDepth: 100, name: '암반층' },
+    { fromDepth: 300, name: '용암층' },
+    { fromDepth: 600, name: '수정층' },
+    { fromDepth: 1000, name: '심연층' },
+  ],
+  moodStepMeters: 100,
+
+  // 8-8. 그래픽
+  targetFps: 60,
+
+  // 8-9. 랭킹 깃발과 서버 검증
+  ranking: { flagCount: 3, maxMetersPerSecond: 10 },
 } as const;

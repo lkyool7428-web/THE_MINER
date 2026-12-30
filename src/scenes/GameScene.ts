@@ -14,6 +14,7 @@ import {
   type RunState,
   type TapResult,
 } from '../core/run';
+import { isNewSpacePress, isSpaceKey } from '../core/spaceKey';
 import { TapLimiter } from '../core/tapLimiter';
 import { CraftWindow } from '../ui/CraftWindow';
 import { EnemyView } from '../ui/EnemyView';
@@ -68,11 +69,20 @@ export class GameScene extends Phaser.Scene {
       (pointer: Phaser.Input.Pointer, targets: Phaser.GameObjects.GameObject[]) => {
         // 버튼을 누른 입력과 마우스 오른쪽·가운데 버튼은 채굴이나 공격이 아니다
         if (targets.length > 0 || pointer.button !== 0) return;
-        // 제작 창이 열려 있는 동안 게임은 일시정지된다
-        if (this.craftWindow.isOpen) return;
         this.handleTap();
       },
     );
+
+    // 이 화면을 떠나면 함께 없애서 닉네임 입력 같은 다른 화면의 스페이스바를 건드리지 않는다
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!isSpaceKey(event)) return;
+      event.preventDefault();
+      if (isNewSpacePress(event)) this.handleTap();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      window.removeEventListener('keydown', onKeyDown);
+    });
   }
 
   override update(): void {
@@ -92,7 +102,10 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /** 클릭, 터치, 스페이스바가 모두 이곳을 거쳐 같은 횟수 제한을 받는다 */
   private handleTap(): void {
+    // 제작 창이 열려 있는 동안 게임은 일시정지된다
+    if (this.craftWindow.isOpen) return;
     if (!this.limiter.tryAccept(performance.now())) return;
     const result = tap(this.run, this.rng);
     if (!result) return;
