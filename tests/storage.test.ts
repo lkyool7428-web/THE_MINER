@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_SETTINGS,
+  hasSeenGuide,
   loadBest,
   loadSettings,
+  markGuideSeen,
   saveIfBest,
   saveSettings,
 } from '../src/services/storage';
@@ -43,6 +45,38 @@ describe('최고 기록 저장', () => {
     };
     expect(loadBest(blocked)).toBeNull();
     expect(saveIfBest({ depth: 10, hasDiamond: false }, blocked)).toBe(true);
+  });
+});
+
+describe('기기에 남는 값', () => {
+  function keyedStorage(initial: Record<string, string>) {
+    const values = new Map(Object.entries(initial));
+    const storage = {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => void values.set(key, value),
+    };
+    return { values, open: () => storage };
+  }
+
+  it('이전 규칙의 최고 기록은 지우지 않고, 지금 규칙의 기록과 섞지 않는다', () => {
+    const old = '{"depth":1500,"hasDiamond":true}';
+    const { values, open } = keyedStorage({ 'blue-diamond-mine.best': old });
+    expect(loadBest(open)).toBeNull();
+    expect(saveIfBest({ depth: 90, hasDiamond: false }, open)).toBe(true);
+    expect(loadBest(open)?.depth).toBe(90);
+    expect(values.get('blue-diamond-mine.best')).toBe(old);
+  });
+
+  it('첫 안내는 한 번만 나오고, 저장할 수 없는 기기에서는 나오지 않는다', () => {
+    const { open } = keyedStorage({});
+    expect(hasSeenGuide(open)).toBe(false);
+    markGuideSeen(open);
+    expect(hasSeenGuide(open)).toBe(true);
+    const blocked = () => {
+      throw new Error('막힘');
+    };
+    expect(hasSeenGuide(blocked)).toBe(true);
+    expect(() => markGuideSeen(blocked)).not.toThrow();
   });
 });
 

@@ -8,6 +8,8 @@ import {
   FLASH,
   GEAR_BAR,
   GLOW,
+  GOAL_CHEER,
+  GOAL_MARKER,
   HUD,
   MATERIAL_COLORS,
   MINER,
@@ -20,6 +22,7 @@ import {
 } from '../config/theme';
 import { isFever } from '../core/burst';
 import type { GearSlot } from '../core/gear';
+import type { Goal } from '../core/goals';
 import { hasTierPenalty, isOre, isSpecial, type Block, type BlockKind } from '../core/mining';
 import type { MineResult, RunState } from '../core/run';
 import { getSettings } from '../services/settings';
@@ -29,6 +32,7 @@ import { TEXTURE } from './art/textures';
 import { addDiamond } from './diamond';
 import { FloatingText } from './FloatingText';
 import type { FrameBudget } from './frameBudget';
+import { GoalMarkers } from './GoalMarkers';
 import { GEAR_SLOTS } from './labels';
 import { getLayerLook, gray, multiply } from './layerLook';
 import { MinerView } from './MinerView';
@@ -89,6 +93,7 @@ export class MineView {
   private readonly blocks: readonly BlockView[];
   private readonly cracks: Phaser.GameObjects.Image;
   private readonly diamond: Phaser.GameObjects.Image;
+  private readonly markers: GoalMarkers;
   private drawnDepth: number | null = null;
   private readonly hpBack: Phaser.GameObjects.Rectangle;
   private readonly hpFill: Phaser.GameObjects.Rectangle;
@@ -161,6 +166,7 @@ export class MineView {
     });
     this.diamond = addDiamond(scene, CENTER_X, WORLD.groundY + SIZE / 2 - 1, 0.41);
     this.cracks = addTile(CENTER_X - SIZE / 2, WORLD.groundY, TEXTURE.crack(1));
+    this.markers = new GoalMarkers(scene);
     const front = scene.add.container(0, 0, [
       ...this.blocks.flatMap(({ rock, overlay, sparkles }) => [
         rock.image,
@@ -170,6 +176,7 @@ export class MineView {
       ]),
       this.diamond,
       this.cracks,
+      this.markers.root,
     ]);
     this.world = [back, front];
     this.feverFrame = scene.add
@@ -247,6 +254,7 @@ export class MineView {
     this.surface.y = WORLD.groundY - state.depth * SIZE;
     if (this.drawnDepth !== state.depth) {
       this.drawTiles(state.depth);
+      this.markers.update(state.depth);
       const daylight = Math.max(0, 1 - state.depth / SHADE.daylightRows);
       this.darkness.setAlpha(1 - daylight * (1 - SHADE.surfaceDarkness));
       this.drawnDepth = state.depth;
@@ -319,6 +327,19 @@ export class MineView {
     this.shards.burst(CENTER_X, ENEMY.y - 14, defeated ? enemyDefeated : enemyHurt, SHARDS.size, {
       shape: 'rock',
       colors: [COLORS.enemyShard, COLORS.lavaLight, COLORS.enemyShardDark],
+    });
+  }
+
+  /** 깃발과 기록선을 다시 꽂는다 */
+  setGoals(goals: readonly Goal[], depth: number): void {
+    this.markers.setGoals(goals, depth);
+  }
+
+  /** 목표를 넘어선 순간의 색종이 */
+  playCheer(): void {
+    this.shards.burst(CENTER_X, GOAL_CHEER.y, GOAL_CHEER.shards, GOAL_CHEER.shardSize, {
+      shape: 'metal',
+      colors: [...GOAL_MARKER.rankColors, COLORS.bestLine, COLORS.diamond],
     });
   }
 

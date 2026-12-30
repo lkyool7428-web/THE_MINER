@@ -1,16 +1,16 @@
 import { readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { RANKING } from '../src/config/balance';
-import {
-  handleRequest,
-  LIMITS,
-  validate,
-  type SaveScore,
-} from '../supabase/functions/submit-score/index';
+import { RANKING, RULES_V2 } from '../src/config/balance';
+import { handleRequest, LIMITS, type SaveScore } from '../supabase/functions/submit-score/index';
 
 // 실제 Postgres 엔진(PGlite)에 마이그레이션을 실행해 서버 전체 흐름을 확인한다
 let db: PGlite;
+let recordsAfterMigration: unknown[] = [];
+
+async function migrate(file: string): Promise<void> {
+  await db.exec(readFileSync(`supabase/migrations/${file}`, 'utf8'));
+}
 
 beforeAll(async () => {
   db = new PGlite();
@@ -22,7 +22,14 @@ beforeAll(async () => {
     alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
     alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
   `);
-  await db.exec(readFileSync('supabase/migrations/20261230000000_create_ranking.sql', 'utf8'));
+  await migrate('20261230000000_create_ranking.sql');
+  // 버전이 생기기 전에 등록된 기록과, 새 구조에 아직 연결되지 않은 이전 서버 함수를 흉내 낸다
+  await db.exec(`insert into public.scores (run_id, nickname, depth, play_ms, has_diamond)
+    values (gen_random_uuid(), '옛광부', 700, 600000, false)`);
+  await migrate('20261230120000_add_rules_version.sql');
+  recordsAfterMigration = (
+    await db.query('select nickname, depth, rules_version from public.scores')
+  ).rows;
 }, 60_000);
 
 beforeEach(async () => {
@@ -41,8 +48,8 @@ async function asRole<T>(role: string, sql: string, params: unknown[] = []): Pro
 const save: SaveScore = async (s, clientHash) => {
   const [row] = await asRole<{ result: Awaited<ReturnType<SaveScore>> }>(
     'service_role',
-    'select public.submit_score($1, $2, $3, $4, $5, $6) as result',
-    [s.runId, clientHash, s.nickname, s.depth, s.playMs, s.hasDiamond],
+    'select public.submit_score($1, $2, $3, $4, $5, $6, $7) as result',
+    [s.runId, clientHash, s.nickname, s.depth, s.playMs, s.hasDiamond, s.rulesVersion],
   );
   return row!.result;
 };
@@ -53,6 +60,7 @@ const good = () => ({
   depth: 400,
   playMs: 300_000,
   hasDiamond: false,
+  rulesVersion: RULES_V2.version as number,
 });
 
 async function post(body: unknown, ip = '203.0.113.1', saveScore = save) {
@@ -76,6 +84,7 @@ it('서버의 제한 값이 balance.ts와 같다', () => {
     maxMetersPerSecond: RANKING.maxMetersPerSecond,
     diamondDepthOver: RANKING.diamondDepthOver,
     maxPlayMs: RANKING.maxPlayMs,
+    latestRulesVersion: RULES_V2.version,
   });
 });
 
@@ -95,7 +104,7 @@ describe('점수 등록', () => {
 
   it.each([
     ['1초에 1,000m', { depth: 1000, playMs: 1000 }, 'too_fast'],
-    ['초당 8m를 살짝 넘음', { depth: 801, playMs: 100_000 }, 'too_fast'],
+    ['초당 10m를 살짝 넘음', { depth: 1001, playMs: 100_000 }, 'too_fast'],
     ['1,000m에서 다이아 획득', { depth: 1000, hasDiamond: true }, 'invalid_diamond'],
     ['음수 깊이', { depth: -1 }, 'invalid_depth'],
     ['소수 깊이', { depth: 10.5 }, 'invalid_depth'],
@@ -108,14 +117,17 @@ describe('점수 등록', () => {
     ['줄바꿈 닉네임', { nickname: '광부\n왕' }, 'invalid_nickname'],
     ['글자 방향을 뒤집는 닉네임', { nickname: '광부\u202e왕' }, 'invalid_nickname'],
     ['잘못된 판 번호', { runId: '1' }, 'invalid_request'],
+    ['아직 없는 규칙 버전', { rulesVersion: 3 }, 'invalid_request'],
+    ['0번 규칙 버전', { rulesVersion: 0 }, 'invalid_request'],
+    ['글자로 된 규칙 버전', { rulesVersion: '2' }, 'invalid_request'],
     ['다이아 여부 없음', { hasDiamond: undefined }, 'invalid_request'],
   ])('거절: %s', async (_name, change, code) => {
     expect(await post({ ...good(), ...change })).toEqual({ status: 400, body: { ok: false, code } });
     expect(await countScores()).toBe(0);
   });
 
-  it('정확히 초당 8m는 허용한다', () => {
-    expect(validate({ ...good(), depth: 800, playMs: 100_000 })).toMatchObject({ depth: 800 });
+  it('정확히 초당 10m는 서버 함수와 데이터베이스가 모두 허용한다', async () => {
+    expect((await post({ ...good(), depth: 1000, playMs: 100_000 })).status).toBe(200);
   });
 
   it('HTML이 들어간 닉네임은 바꾸지 않고 글자 그대로 저장한다', async () => {
@@ -139,6 +151,36 @@ describe('점수 등록', () => {
       body: { ok: false, code: 'server_error' },
     });
     log.mockRestore();
+  });
+});
+
+describe('규칙 버전별 랭킹', () => {
+  it('이전 기록은 지워지지 않고 버전 1로 남는다', () => {
+    expect(recordsAfterMigration).toEqual([{ nickname: '옛광부', depth: 700, rules_version: 1 }]);
+  });
+
+  it('순위는 같은 버전의 기록끼리만 매긴다', async () => {
+    await post({ ...good(), depth: 900, playMs: 600_000, rulesVersion: 1 });
+    expect((await post({ ...good(), depth: 400 })).body.rank).toBe(1);
+    expect((await post({ ...good(), depth: 300 })).body.rank).toBe(2);
+    expect((await post({ ...good(), depth: 300, rulesVersion: 1 })).body.rank).toBe(2);
+  });
+
+  it('버전을 보내지 않는 이전 화면의 기록은 버전 1로 저장한다', async () => {
+    const { rulesVersion: _, ...legacy } = good();
+    expect((await post(legacy)).status).toBe(200);
+    expect(await asRole('anon', 'select rules_version from public.scores')).toEqual([
+      { rules_version: 1 },
+    ]);
+  });
+
+  it('이전 서버 함수가 값을 6개만 보내도 등록된다', async () => {
+    const rows = await asRole<{ result: unknown }>(
+      'service_role',
+      `select public.submit_score(p_run_id => gen_random_uuid(), p_client_hash => 'x',
+        p_nickname => '광부왕', p_depth => 100, p_play_ms => 100000, p_has_diamond => false) as result`,
+    );
+    expect(rows[0]!.result).toEqual({ status: 'ok', rank: 1 });
   });
 });
 
@@ -204,6 +246,7 @@ describe.each(['anon', 'authenticated'])('클라이언트 권한 (%s)', (role) =
     `select * from public.submission_attempts`,
     `delete from public.submission_attempts`,
     `select public.submit_score(gen_random_uuid(), 'x', '조작왕', 100, 100000, false)`,
+    `select public.submit_score(gen_random_uuid(), 'x', '조작왕', 100, 100000, false, 2)`,
   ])('막힌다: %s', async (sql) => {
     await post(good());
     await expect(asRole(role, sql)).rejects.toThrow(/permission denied/);

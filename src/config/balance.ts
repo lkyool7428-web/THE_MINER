@@ -150,7 +150,8 @@ export const RANKING = {
   nicknameLength: { min: 2, max: 10 },
   topCount: 100,
   minDepth: 0,
-  maxMetersPerSecond: 8,
+  /** 8-9에서 초당 8m를 10m로 바꿨다 */
+  maxMetersPerSecond: 10,
   /** 다이아 획득 기록은 깊이가 이 값을 넘어야 한다 */
   diamondDepthOver: 1000,
   /** 이보다 오래 걸린 기록은 받지 않는다 (24시간) */
@@ -160,8 +161,7 @@ export const RANKING = {
 } as const;
 
 // ── 8장. 6단계 확장 규칙 (규칙 버전 2) ──────────
-// 수치만 정리해 둔 것이다. enabled가 false인 규칙은 아직 게임에 적용하지 않는다.
-// 규칙을 구현하는 단계에서 해당 값을 true로 바꾼다.
+// enabled가 false인 규칙은 아직 게임에 적용하지 않은 것이다.
 export const RULES_V2 = {
   version: 2,
 
@@ -178,8 +178,8 @@ export const RULES_V2 = {
     strongEnemies: true,
     gearLook: true,
     layerNamesAndMusic: true,
-    rankingFlags: false,
-    versionedRanking: false,
+    rankingFlags: true,
+    versionedRanking: true,
   },
 
   // 8-2. 크리티컬, 피버, 연쇄 파쇄
@@ -259,8 +259,8 @@ export const RULES_V2 = {
   // 8-8. 그래픽
   targetFps: 60,
 
-  // 8-9. 랭킹 깃발과 서버 검증
-  ranking: { flagCount: 3, maxMetersPerSecond: 10 },
+  // 8-9. 랭킹 깃발. 서버의 속도 제한은 RANKING.maxMetersPerSecond에 있다
+  ranking: { flagCount: 3 },
 
   // 8-11. 제한시간
   timeLimit: {

@@ -1,4 +1,4 @@
-import { RANKING } from '../config/balance';
+import { RANKING, RULES_V2 } from '../config/balance';
 
 export interface RankingEntry {
   readonly nickname: string;
@@ -55,15 +55,17 @@ function toEntry(row: unknown): RankingEntry | null {
   return { nickname, depth, playMs: play_ms, hasDiamond: has_diamond === true };
 }
 
-/** 상위 순위를 가져온다. 연결에 실패하면 예외를 던진다 */
+/** 지금 규칙 버전의 상위 순위를 가져온다. 연결에 실패하면 예외를 던진다 */
 export async function fetchRanking(
+  limit: number = RANKING.topCount,
   target: RankingConfig | null = config,
 ): Promise<RankingEntry[]> {
   if (!target) throw new Error('랭킹 서버가 설정되지 않음');
   const query = new URLSearchParams({
     select: 'nickname,depth,play_ms,has_diamond',
     order: 'depth.desc,play_ms.asc,created_at.asc',
-    limit: String(RANKING.topCount),
+    rules_version: `eq.${RULES_V2.version}`,
+    limit: String(limit),
   });
   const response = await fetch(`${target.url}/rest/v1/scores?${query}`, {
     headers: { apikey: target.key },
@@ -85,7 +87,7 @@ export async function submitScore(
     const response = await fetch(`${target.url}/functions/v1/submit-score`, {
       method: 'POST',
       headers: { apikey: target.key, 'Content-Type': 'application/json' },
-      body: JSON.stringify(submission),
+      body: JSON.stringify({ ...submission, rulesVersion: RULES_V2.version }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     const body = (await response.json()) as { ok?: unknown; rank?: unknown; code?: unknown };

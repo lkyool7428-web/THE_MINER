@@ -6,11 +6,14 @@ export const LIMITS = {
   nicknameMin: 2,
   nicknameMax: 10,
   minDepth: 0,
-  maxMetersPerSecond: 8,
+  maxMetersPerSecond: 10,
   diamondDepthOver: 1000,
   maxPlayMs: 86_400_000,
+  latestRulesVersion: 2,
 } as const;
 
+/** 규칙 버전을 보내지 않는 이전 화면의 기록 */
+const LEGACY_RULES_VERSION = 1;
 const MAX_BODY_LENGTH = 1000;
 const MAX_INTEGER = 2_147_483_647;
 
@@ -20,6 +23,7 @@ export interface Submission {
   readonly depth: number;
   readonly playMs: number;
   readonly hasDiamond: boolean;
+  readonly rulesVersion: number;
 }
 
 type RejectCode =
@@ -43,10 +47,21 @@ const UNSAFE_CHARACTERS = /[\p{C}\p{Zl}\p{Zp}]/u;
 
 export function validate(body: unknown): Submission | RejectCode {
   if (typeof body !== 'object' || body === null) return 'invalid_request';
-  const { runId, nickname, depth, playMs, hasDiamond } = body as Record<string, unknown>;
+  const {
+    runId,
+    nickname,
+    depth,
+    playMs,
+    hasDiamond,
+    rulesVersion = LEGACY_RULES_VERSION,
+  } = body as Record<string, unknown>;
 
   if (typeof runId !== 'string' || !UUID.test(runId)) return 'invalid_request';
   if (typeof hasDiamond !== 'boolean') return 'invalid_request';
+  if (typeof rulesVersion !== 'number' || !Number.isInteger(rulesVersion)) return 'invalid_request';
+  if (rulesVersion < LEGACY_RULES_VERSION || rulesVersion > LIMITS.latestRulesVersion) {
+    return 'invalid_request';
+  }
 
   if (typeof nickname !== 'string') return 'invalid_nickname';
   const name = nickname.normalize('NFC').trim();
@@ -61,7 +76,7 @@ export function validate(body: unknown): Submission | RejectCode {
   if (depth * 1000 > playMs * LIMITS.maxMetersPerSecond) return 'too_fast';
   if (hasDiamond && depth <= LIMITS.diamondDepthOver) return 'invalid_diamond';
 
-  return { runId, nickname: name, depth, playMs, hasDiamond };
+  return { runId, nickname: name, depth, playMs, hasDiamond, rulesVersion };
 }
 
 const CORS_HEADERS = {
@@ -160,6 +175,7 @@ if (typeof Deno !== 'undefined') {
         p_depth: submission.depth,
         p_play_ms: submission.playMs,
         p_has_diamond: submission.hasDiamond,
+        p_rules_version: submission.rulesVersion,
       }),
     });
     if (!response.ok) throw new Error(`저장 실패 ${response.status}: ${await response.text()}`);

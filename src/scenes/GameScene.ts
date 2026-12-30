@@ -4,6 +4,7 @@ import { COLORS, NOTICE, REDUCED, RESULT, RENDER_SCALE, SHAKE } from '../config/
 import { isFever } from '../core/burst';
 import { craft, isOverdrive, repair, type GearSlot, type WearResult } from '../core/gear';
 import { GameClock } from '../core/gameClock';
+import { createGoals, GoalTracker } from '../core/goals';
 import { getLayerPosition } from '../core/layers';
 import { isOre } from '../core/mining';
 import { createRng, type Rng } from '../core/rng';
@@ -29,15 +30,18 @@ import { EnemyView } from '../ui/EnemyView';
 import { FloatingText } from '../ui/FloatingText';
 import { FrameBudget } from '../ui/frameBudget';
 import { GearBar } from '../ui/GearBar';
+import { GoalView } from '../ui/GoalView';
+import { GuideWindow } from '../ui/GuideWindow';
 import { Hud } from '../ui/Hud';
 import { ENEMY_NAMES, formatGained, getGearName, SLOT_NAMES } from '../ui/labels';
 import { LayerBanner } from '../ui/LayerBanner';
 import { MineView } from '../ui/MineView';
 import { TimerView } from '../ui/TimerView';
 import { setupCamera } from '../ui/view';
-import { createRunId } from '../services/ranking';
+import { createRunId, fetchRanking, type RankingEntry } from '../services/ranking';
 import { getSettings } from '../services/settings';
 import { playCriticalSound, playHitSound, playSound, setMusic } from '../services/sound';
+import { hasSeenGuide, loadBest, markGuideSeen } from '../services/storage';
 import type { ResultData } from './ResultScene';
 
 export class GameScene extends Phaser.Scene {
@@ -54,6 +58,10 @@ export class GameScene extends Phaser.Scene {
   private gearBar!: GearBar;
   private craftWindow!: CraftWindow;
   private notice!: FloatingText;
+  private goals!: GoalTracker;
+  private goalView!: GoalView;
+  /** 첫 판의 안내. 이미 본 적이 있으면 null */
+  private guide: GuideWindow | null = null;
   private layerBanner!: LayerBanner;
   private budget!: FrameBudget;
   /** 진행 중인 흔들림. 약한 흔들림이 강한 흔들림을 끊지 않게 한다 */
@@ -88,9 +96,13 @@ export class GameScene extends Phaser.Scene {
     );
     // 테스트 설정으로 시작한 판은 랭킹과 최고 기록에 남지 않는다
     if (import.meta.env.DEV && this.setup) addDevPanel(this, this.run, () => this.hit());
+    this.goals = new GoalTracker(this.run.depth);
+    this.goalView = new GoalView(this);
     this.notice = new FloatingText(this, NOTICE.y, NOTICE.rise, NOTICE.ms);
     this.layerBanner = new LayerBanner(this);
     this.craftWindow = new CraftWindow(this, (slot, tier) => this.craftGear(slot, tier));
+    this.guide = this.setup || hasSeenGuide() ? null : new GuideWindow(this, () => markGuideSeen());
+    this.setGoals([]);
     this.refresh();
 
     // 누르는 순간에만 한 번 발생하므로 누르고 있어도 연타가 되지 않는다
@@ -117,13 +129,38 @@ export class GameScene extends Phaser.Scene {
       window.removeEventListener('keydown', onKeyDown);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     });
+    void this.loadLeaders();
+  }
+
+  /** 랭킹을 한 번 불러와 깃발을 꽂는다. 실패하면 내 기록선만 남는다 */
+  private async loadLeaders(): Promise<void> {
+    const { run } = this;
+    try {
+      const leaders = await fetchRanking(RULES_V2.ranking.flagCount);
+      // 기다리는 동안 화면을 떠났거나 새 판을 시작했으면 버린다
+      if (run === this.run && this.scene.isActive()) this.setGoals(leaders);
+    } catch {
+      // 연결이 끊겨도 게임은 그대로 진행한다
+    }
+  }
+
+  private setGoals(leaders: readonly RankingEntry[]): void {
+    const goals = createGoals(leaders, loadBest()?.depth ?? null);
+    this.goals.setGoals(goals);
+    this.mine.setGoals(goals, this.run.depth);
+    this.goalView.update(this.goals, this.run.depth);
+  }
+
+  /** 제작 창이나 첫 안내가 열려 있으면 게임이 멈춘다 */
+  private get isWindowOpen(): boolean {
+    return this.craftWindow.isOpen || this.guide?.isOpen === true;
   }
 
   override update(_time: number, deltaMs: number): void {
-    const paused = document.hidden || this.craftWindow.isOpen;
+    const paused = document.hidden || this.isWindowOpen;
     const elapsedMs = this.clock.step(performance.now(), paused);
     this.budget.addFrame(deltaMs);
-    this.updateMusic(this.craftWindow.isOpen);
+    this.updateMusic(this.isWindowOpen);
     if (paused) return;
     this.mine.animate(deltaMs);
     this.enemyView.animate(deltaMs);
@@ -159,8 +196,7 @@ export class GameScene extends Phaser.Scene {
 
   /** 클릭, 터치, 스페이스바가 모두 이곳을 거쳐 같은 횟수 제한을 받는다 */
   private handleTap(): void {
-    // 제작 창이 열려 있는 동안 게임은 일시정지된다
-    if (this.craftWindow.isOpen) return;
+    if (this.isWindowOpen) return;
     if (this.limiter.tryAccept(performance.now())) this.hit();
   }
 
@@ -176,6 +212,12 @@ export class GameScene extends Phaser.Scene {
     const bonusMs =
       result.type === 'mine' ? result.hit.timeBonusMs : (result.defeated?.timeBonusMs ?? 0);
     if (bonusMs > 0) this.timer.playBonus(getSecondsLeft(this.run) - secondsBefore);
+    const passed = this.goals.advance(this.run.depth);
+    if (passed) {
+      this.goalView.playPassed(passed);
+      this.mine.playCheer();
+      playSound('enemyDefeated');
+    }
     this.refresh();
     // 용암에 쓰러질 수 있다
     this.finishIfOver();
@@ -357,5 +399,6 @@ export class GameScene extends Phaser.Scene {
     this.burstBar.update(this.run);
     this.gearBar.update(this.run);
     this.layerBanner.update(this.run.depth);
+    this.goalView.update(this.goals, this.run.depth);
   }
 }

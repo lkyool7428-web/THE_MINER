@@ -7,6 +7,7 @@ import {
 } from '../config/balance';
 import type { EnemyKind } from '../core/combat';
 import type { GearSlot } from '../core/gear';
+import type { Goal, GoalTracker } from '../core/goals';
 
 export const MATERIALS: readonly Material[] = ['stone', 'silver', 'gold'];
 export const GEAR_SLOTS: readonly GearSlot[] = ['pickaxe', 'sword', 'armor'];
@@ -43,6 +44,25 @@ export function formatDepth(depth: number): string {
 export function formatPlayTime(playMs: number): string {
   const seconds = Math.floor(playMs / 1000);
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
+function getGoalName(goal: Goal): string {
+  return goal.kind === 'rank' ? `${goal.rank}위` : '내 기록';
+}
+
+/** "3위까지 24m". 목표를 모두 넘었으면 지금 상황을, 목표가 없으면 빈 글자를 돌려준다 */
+export function getGoalText({ next, highestPassed }: GoalTracker, depth: number): string {
+  if (next) {
+    const left = next.depth - depth;
+    if (left > 0) return `${getGoalName(next)}까지 ${formatDepth(left)}`;
+    return `${getGoalName(next)}${next.kind === 'rank' ? '와' : '과'} 같은 깊이!`;
+  }
+  if (!highestPassed) return '';
+  return highestPassed.kind === 'rank' ? '1위 기록을 넘었어요!' : '내 최고 기록 경신 중!';
+}
+
+export function getCheerText(goal: Goal): string {
+  return goal.kind === 'rank' ? `${goal.rank}위 돌파!` : '내 최고 기록 돌파!';
 }
 
 const BASIC_NAMES: Readonly<Record<GearSlot, string>> = {

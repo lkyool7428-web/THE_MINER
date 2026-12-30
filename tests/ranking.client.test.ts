@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { RULES_V2 } from '../src/config/balance';
 import { parseNickname } from '../src/core/nickname';
 import { createRng } from '../src/core/rng';
 import { createRun, tick } from '../src/core/run';
@@ -45,7 +46,10 @@ describe('점수 등록 요청', () => {
     const mock = stubFetch(200, { ok: true, rank: 3 });
     expect(await submitScore(submission, target)).toEqual({ ok: true, rank: 3 });
     expect(mock.mock.calls[0]![0]).toBe('https://example.supabase.co/functions/v1/submit-score');
-    expect(validate(JSON.parse(String(mock.mock.calls[0]![1].body)))).toEqual(submission);
+    expect(validate(JSON.parse(String(mock.mock.calls[0]![1].body)))).toEqual({
+      ...submission,
+      rulesVersion: RULES_V2.version,
+    });
   });
 
   it('응답을 못 받아 다시 보낸 중복 기록은 성공으로 본다', async () => {
@@ -62,20 +66,21 @@ describe('점수 등록 요청', () => {
 });
 
 describe('순위 조회', () => {
-  it('상위 100명을 깊이, 시간 순서로 요청하고 잘못된 줄은 버린다', async () => {
+  it('지금 규칙의 상위 기록만 깊이, 시간 순서로 요청하고 잘못된 줄은 버린다', async () => {
     const row = { nickname: '광부왕', depth: 1200, play_ms: 900_000, has_diamond: true };
     const mock = stubFetch(200, [row, { nickname: 1 }]);
-    expect(await fetchRanking(target)).toEqual([
+    expect(await fetchRanking(3, target)).toEqual([
       { nickname: '광부왕', depth: 1200, playMs: 900_000, hasDiamond: true },
     ]);
     const { searchParams } = new URL(mock.mock.calls[0]![0]);
-    expect(searchParams.get('limit')).toBe('100');
+    expect(searchParams.get('limit')).toBe('3');
+    expect(searchParams.get('rules_version')).toBe(`eq.${RULES_V2.version}`);
     expect(searchParams.get('order')).toBe('depth.desc,play_ms.asc,created_at.asc');
   });
 
   it('서버 오류면 예외를 던져 다시 시도 버튼을 띄우게 한다', async () => {
     stubFetch(500, {});
-    await expect(fetchRanking(target)).rejects.toThrow();
+    await expect(fetchRanking(3, target)).rejects.toThrow();
   });
 });
 

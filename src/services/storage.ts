@@ -1,3 +1,4 @@
+import { RULES_V2 } from '../config/balance';
 import { VOLUME } from '../config/sound';
 
 export interface BestRecord {
@@ -7,7 +8,10 @@ export interface BestRecord {
 
 type RecordStorage = Pick<Storage, 'getItem' | 'setItem'>;
 
-const BEST_KEY = 'blue-diamond-mine.best';
+/** 규칙이 다르면 기록을 비교할 수 없어 버전별로 따로 둔다. 버전 1의 기록은 끝에 번호가 없는 이름에 그대로 있다 */
+const BEST_KEY = `blue-diamond-mine.best.v${RULES_V2.version}`;
+
+const GUIDE_KEY = 'blue-diamond-mine.guide-seen';
 
 const NICKNAME_KEY = 'blue-diamond-mine.nickname';
 
@@ -25,6 +29,24 @@ export function saveNickname(nickname: string): void {
     localStorage.setItem(NICKNAME_KEY, nickname);
   } catch {
     // 저장하지 못해도 다음에 다시 입력하면 된다
+  }
+}
+
+/** 첫 안내를 본 적이 있는지 */
+export function hasSeenGuide(getStorage: () => RecordStorage = () => localStorage): boolean {
+  try {
+    return getStorage().getItem(GUIDE_KEY) !== null;
+  } catch {
+    // 저장할 수 없는 기기에서 매번 안내가 나오지 않게 한다
+    return true;
+  }
+}
+
+export function markGuideSeen(getStorage: () => RecordStorage = () => localStorage): void {
+  try {
+    getStorage().setItem(GUIDE_KEY, '1');
+  } catch {
+    // 저장하지 못하면 다음에 한 번 더 보여준다
   }
 }
 

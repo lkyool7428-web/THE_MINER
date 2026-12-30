@@ -37,6 +37,12 @@ canvas {
   font: bold 16px 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
 }
 
+/* 입력 창 안을 빠르게 두 번 눌러도 확대되지 않게 한다 */
+.nickname-dialog,
+.nickname-dialog * {
+  touch-action: manipulation;
+}
+
 .nickname-dialog::backdrop {
   background: rgb(0 0 0 / 65%);
 }

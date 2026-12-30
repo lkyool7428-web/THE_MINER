@@ -36,6 +36,9 @@ export const COLORS = {
   waterLight: 0xd0ebff,
   lava: 0xff6b00,
   lavaLight: 0xffe066,
+  subFlag: 0xd8c7b8,
+  bestLine: 0x80ed99,
+  bestText: '#80ed99',
   diamond: 0x3fa9ff,
   diamondLight: 0xa8dcff,
   text: '#ffffff',
@@ -189,11 +192,40 @@ export const GEAR_BAR = {
   barHeight: 6,
   valueY: 579,
   /** 장비마다 하나씩 있는 즉시 수리 버튼 */
-  repair: { y: 613, width: 80, height: 46, fontSize: 13 },
+  repair: { y: 613, width: 82, height: 50, fontSize: 13 },
   button: { x: 312, y: 592, width: 76, height: 64 },
 } as const;
 
-export const NOTICE = { y: 132, rise: 8, ms: 1800 } as const;
+/** 바로 다음 목표를 보여주는 줄. 피버 게이지 바로 아래에 둔다 */
+export const GOAL_BAR = { y: 121, height: 20, size: 13, padding: 8, alpha: 0.78 } as const;
+
+/** 목표를 넘어선 순간의 문구. 적과 층 이름을 가리지 않는 높이에 둔다 */
+export const GOAL_CHEER = { y: 376, rise: 26, ms: 1900, size: 30, shards: 26, shardSize: 8 } as const;
+
+/** 땅속의 깃발과 기록선. 세로 위치는 그 깊이의 바닥을 기준으로 잰다 */
+export const GOAL_MARKER = {
+  poleX: 216,
+  poleHeight: 48,
+  poleColor: 0xe8d9c5,
+  flagWidth: 138,
+  flagHeight: 19,
+  flagGap: 1,
+  notch: 7,
+  padding: 6,
+  textSize: 12,
+  textColor: '#1b1410',
+  /** 1위부터 금, 은, 동 */
+  rankColors: [0xffc21a, 0xe3ebf3, 0xe09a5f],
+  dash: 10,
+  dashGap: 7,
+  lineHeight: 3,
+  lineLabelX: 8,
+  /** 떨어지는 동안에도 보이도록 화면보다 넉넉하게 그린다 */
+  rowsAbove: 14,
+  rowsBelow: 7,
+} as const;
+
+export const NOTICE = { y: 144, rise: 8, ms: 1800 } as const;
 
 export const ENEMY = {
   scale: 0.8,
@@ -276,6 +308,20 @@ export const SETTINGS_WINDOW = {
   /** 음량 줄이기와 키우기 버튼, 그 사이의 숫자 */
   volume: { downX: 126, valueX: 170, upX: 214, size: 44 },
   close: { y: 466, width: 140, height: 48 },
+} as const;
+
+/** 첫 판에만 나오는 안내 */
+export const GUIDE_WINDOW = {
+  top: 110,
+  width: 336,
+  height: 420,
+  titleY: 144,
+  firstRowY: 192,
+  rowGap: 92,
+  iconX: 46,
+  iconSize: 48,
+  textX: 82,
+  button: { x: 180, y: 488, width: 220, height: 56 },
 } as const;
 
 export const BURST = {
