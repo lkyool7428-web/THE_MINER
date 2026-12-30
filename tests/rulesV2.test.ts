@@ -5,7 +5,7 @@ import { createGear, createItem, wearGear } from '../src/core/gear';
 
 it('아직 구현하지 않은 8장 규칙은 모두 꺼져 있다', () => {
   const enabled = Object.entries(RULES_V2.enabled).flatMap(([rule, on]) => (on ? [rule] : []));
-  expect(enabled).toEqual(['critical', 'fever', 'chainBreak', 'specialBlocks']);
+  expect(enabled).toEqual(['critical', 'fever', 'chainBreak', 'specialBlocks', 'timeLimit']);
 });
 
 it('빌런, 내구도, 서버 검증은 아직 1~7장의 규칙을 따른다', () => {

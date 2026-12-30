@@ -261,6 +261,7 @@ describe('건너뛰지 않기', () => {
       const skipped: number[] = [];
       while (run.depth < 1200) {
         run.hp = 100;
+        run.timeLeftMs = 90_000;
         const expected = run.nextEnemyDepth;
         tap(run, rng);
         tick(run, 100);

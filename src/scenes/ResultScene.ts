@@ -1,7 +1,7 @@
 import * as Phaser from 'phaser';
 import { SCREEN } from '../config/balance';
 import { COLORS, RESULT } from '../config/theme';
-import type { RunSetup } from '../core/run';
+import type { EndReason, RunSetup } from '../core/run';
 import { isRankingReady, submitScore } from '../services/ranking';
 import { loadBest, loadNickname, saveIfBest, saveNickname } from '../services/storage';
 import { Button } from '../ui/Button';
@@ -15,9 +15,16 @@ export interface ResultData {
   readonly depth: number;
   readonly hasDiamond: boolean;
   readonly playMs: number;
+  readonly reason: EndReason;
   /** 개발 모드의 테스트 시작 설정으로 한 판이면 그 설정 */
   readonly setup?: RunSetup | undefined;
 }
+
+/** 판이 끝난 이유를 글과 색으로 구분한다 */
+const END_MESSAGES: Readonly<Record<EndReason, { text: string; color: string }>> = {
+  hp: { text: '체력이 모두 떨어졌어요', color: COLORS.dangerText },
+  time: { text: '시간이 다 됐어요', color: COLORS.warnText },
+};
 
 const CENTER_X = SCREEN.width / 2;
 
@@ -27,10 +34,11 @@ export class ResultScene extends Phaser.Scene {
   }
 
   create(data: ResultData): void {
-    const { depth, hasDiamond, setup } = data;
+    const { depth, hasDiamond, setup, reason } = data;
     setupCamera(this);
     this.add.rectangle(0, 0, SCREEN.width, SCREEN.height, COLORS.shaft).setOrigin(0);
-    addText(this, CENTER_X, 90, '게임 오버', 34);
+    addText(this, CENTER_X, 66, '게임 오버', 34);
+    addText(this, CENTER_X, 108, END_MESSAGES[reason].text, 18, END_MESSAGES[reason].color);
     addText(this, CENTER_X, 150, '내려간 깊이', 16, COLORS.subText);
     addText(this, CENTER_X, 195, formatDepth(depth), 52);
 

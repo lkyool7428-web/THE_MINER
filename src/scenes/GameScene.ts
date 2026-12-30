@@ -1,10 +1,12 @@
 import * as Phaser from 'phaser';
-import { MAX_FRAME_MS, REQUIRED_PICKAXE, RULES_V2, type Material } from '../config/balance';
+import { REQUIRED_PICKAXE, RULES_V2, type Material } from '../config/balance';
 import { COLORS, NOTICE, RESULT, RENDER_SCALE, SHAKE } from '../config/theme';
 import { craft, type GearSlot, type WearResult } from '../core/gear';
+import { GameClock } from '../core/gameClock';
 import { isOre } from '../core/mining';
 import { createRng, type Rng } from '../core/rng';
 import {
+  claimEnd,
   createRun,
   isOver,
   tap,
@@ -17,6 +19,7 @@ import {
 } from '../core/run';
 import { isNewSpacePress, isSpaceKey } from '../core/spaceKey';
 import { TapLimiter } from '../core/tapLimiter';
+import { getSecondsLeft } from '../core/timeLimit';
 import { BurstBar } from '../ui/BurstBar';
 import { CraftWindow } from '../ui/CraftWindow';
 import { addDevPanel } from '../ui/DevPanel';
@@ -26,6 +29,7 @@ import { GearBar } from '../ui/GearBar';
 import { Hud } from '../ui/Hud';
 import { ENEMY_NAMES, formatGained, getGearName, SLOT_NAMES } from '../ui/labels';
 import { MineView } from '../ui/MineView';
+import { TimerView } from '../ui/TimerView';
 import { setupCamera } from '../ui/view';
 import { createRunId } from '../services/ranking';
 import type { ResultData } from './ResultScene';
@@ -35,10 +39,11 @@ export class GameScene extends Phaser.Scene {
   private run!: RunState;
   private setup: RunSetup | undefined;
   private limiter!: TapLimiter;
-  private lastFrameAt = 0;
+  private clock!: GameClock;
   private mine!: MineView;
   private enemyView!: EnemyView;
   private hud!: Hud;
+  private timer!: TimerView;
   private burstBar!: BurstBar;
   private gearBar!: GearBar;
   private craftWindow!: CraftWindow;
@@ -54,12 +59,13 @@ export class GameScene extends Phaser.Scene {
     this.rng = createRng(Date.now());
     this.run = createRun(this.rng, this.setup);
     this.limiter = new TapLimiter();
-    this.lastFrameAt = performance.now();
+    this.clock = new GameClock(performance.now());
 
     setupCamera(this);
     this.mine = new MineView(this);
     this.enemyView = new EnemyView(this);
     this.hud = new Hud(this);
+    this.timer = new TimerView(this);
     this.burstBar = new BurstBar(this);
     this.gearBar = new GearBar(this, () => {
       if (!isOver(this.run)) this.craftWindow.open(this.run);
@@ -87,28 +93,30 @@ export class GameScene extends Phaser.Scene {
       if (isNewSpacePress(event)) this.handleTap();
     };
     window.addEventListener('keydown', onKeyDown);
+    // 다른 탭에 다녀온 동안에는 시간이 흐르지 않는다
+    const onVisibilityChange = () => this.clock.skipTo(performance.now());
+    document.addEventListener('visibilitychange', onVisibilityChange);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       window.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
     });
   }
 
   override update(): void {
-    // Phaser의 delta는 느린 기기에서 실제보다 짧게 잘려 적이 느려지므로 직접 잰다
-    const now = performance.now();
-    const elapsedMs = Math.min(now - this.lastFrameAt, MAX_FRAME_MS);
-    this.lastFrameAt = now;
-
-    if (this.craftWindow.isOpen || isOver(this.run)) return;
+    const paused = document.hidden || this.craftWindow.isOpen;
+    const elapsedMs = this.clock.step(performance.now(), paused);
+    if (paused || isOver(this.run)) return;
     const attacks = tick(this.run, elapsedMs);
     if (attacks.length > 0) {
       for (const attack of attacks) this.showEnemyAttack(attack);
       this.refresh();
-      if (isOver(this.run)) this.finish();
     } else {
       this.enemyView.update(this.run.enemy);
       this.mine.updateFever(this.run);
       this.burstBar.update(this.run);
+      this.timer.update(this.run);
     }
+    this.finishIfOver();
   }
 
   /** 클릭, 터치, 스페이스바가 모두 이곳을 거쳐 같은 횟수 제한을 받는다 */
@@ -120,13 +128,17 @@ export class GameScene extends Phaser.Scene {
 
   private hit(): void {
     const { depth } = this.run;
+    const secondsBefore = getSecondsLeft(this.run);
     const result = tap(this.run, this.rng);
     if (!result) return;
     if (result.type === 'mine') this.showMining(result.hit, depth);
     else this.showPlayerAttack(result);
+    const bonusMs =
+      result.type === 'mine' ? result.hit.timeBonusMs : (result.defeated?.timeBonusMs ?? 0);
+    if (bonusMs > 0) this.timer.playBonus(getSecondsLeft(this.run) - secondsBefore);
     this.refresh();
     // 용암에 쓰러질 수 있다
-    if (isOver(this.run)) this.finish();
+    this.finishIfOver();
   }
 
   private showMining(hit: MineResult, depth: number): void {
@@ -188,13 +200,17 @@ export class GameScene extends Phaser.Scene {
     this.showWear('armor', armorWear);
   }
 
-  private finish(): void {
+  private finishIfOver(): void {
+    const reason = claimEnd(this.run);
+    if (!reason) return;
+    if (reason === 'time') this.notice.show('시간 초과!', COLORS.dangerText);
     const { depth, hasDiamond, playMs } = this.run;
     const data: ResultData = {
       runId: createRunId(),
       depth,
       hasDiamond,
       playMs: Math.max(1, Math.round(playMs)),
+      reason,
       setup: this.setup,
     };
     this.time.delayedCall(RESULT.openDelayMs, () => this.scene.start('Result', data));
@@ -236,6 +252,7 @@ export class GameScene extends Phaser.Scene {
     this.mine.update(this.run);
     this.enemyView.update(this.run.enemy);
     this.hud.update(this.run);
+    this.timer.update(this.run);
     this.burstBar.update(this.run);
     this.gearBar.update(this.run.gear);
   }

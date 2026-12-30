@@ -101,6 +101,7 @@ describe('용과 다이아몬드', () => {
       tap(run, noCritical);
       // 피버가 꺼져 1씩 깎이도록 시간을 흘려보낸다
       tick(run, 5000);
+      run.timeLeftMs = 90_000;
       expect(run.hasDiamond).toBe(false);
     }
     tap(run, noCritical);

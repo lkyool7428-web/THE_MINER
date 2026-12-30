@@ -171,6 +171,7 @@ export const RULES_V2 = {
     fever: true,
     chainBreak: true,
     specialBlocks: true,
+    timeLimit: true,
     tierPenalty: false,
     overdrive: false,
     repair: false,
@@ -261,4 +262,15 @@ export const RULES_V2 = {
 
   // 8-9. 랭킹 깃발과 서버 검증
   ranking: { flagCount: 3, maxMetersPerSecond: 10 },
+
+  // 8-11. 제한시간
+  timeLimit: {
+    startMs: 90_000,
+    maxMs: 90_000,
+    /** 남은 시간이 이 값 이하면 빨갛게 깜빡인다 */
+    warningMs: 10_000,
+    /** 직접 깬 광석에서 재료를 얻었을 때 */
+    oreBonus: { chance: 0.15, ms: 3000 },
+    killBonusMs: { centipede: 15_000, dragon: 30_000 },
+  },
 } as const;

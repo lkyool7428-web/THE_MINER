@@ -57,6 +57,7 @@ export const COLORS = {
   warnText: '#ffd166',
   dangerText: '#ff8a80',
   healText: '#80ed99',
+  timeLowText: '#ff4d4d',
   criticalText: '#ffd43b',
   feverText: '#ff9f43',
   diamondText: '#a8dcff',
@@ -130,6 +131,7 @@ export const GEAR_COLORS: Readonly<Record<GearTier, number>> = {
 
 export const HUD = {
   height: 110,
+  depthX: 104,
   depthY: 21,
   materialY: 52,
   hpBar: { y: 76, width: 320, height: 18 },
@@ -138,6 +140,21 @@ export const HUD = {
   materialGap: 100,
   iconSize: 16,
   iconToText: 16,
+} as const;
+
+export const TIMER = {
+  x: 250,
+  y: 21,
+  size: 36,
+  blinkMs: 250,
+  blinkAlpha: 0.55,
+  bonusX: 326,
+  bonusY: 30,
+  bonusRise: 18,
+  bonusMs: 1100,
+  bonusSize: 20,
+  bounceScale: 1.25,
+  bounceMs: 260,
 } as const;
 
 export const WORLD = {

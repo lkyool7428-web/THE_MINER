@@ -17,7 +17,7 @@ export class Hud {
   constructor(scene: Phaser.Scene) {
     const centerX = SCREEN.width / 2;
     scene.add.rectangle(0, 0, SCREEN.width, HUD.height, COLORS.hud).setOrigin(0);
-    this.depthText = addText(scene, centerX, HUD.depthY, '', 34);
+    this.depthText = addText(scene, HUD.depthX, HUD.depthY, '', 32);
     this.diamond = addDiamond(scene, 0, HUD.depthY, HUD.diamondScale);
 
     const { y, width, height } = HUD.hpBar;
