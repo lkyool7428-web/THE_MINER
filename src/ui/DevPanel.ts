@@ -1,5 +1,6 @@
 import type * as Phaser from 'phaser';
 import { RULES_V2 } from '../config/balance';
+import { getMaxDurability } from '../core/gear';
 import type { SpecialKind } from '../core/mining';
 import type { RunState } from '../core/run';
 import { Button } from './Button';
@@ -29,9 +30,43 @@ export function addDevPanel(scene: Phaser.Scene, run: RunState, hit: () => void)
     ['수맥', useSpecial('water')],
     ['용암', useSpecial('lava')],
   ];
+  const { overdrive, enemies } = RULES_V2;
+  const gambleActions: readonly [string, () => void][] = [
+    ['재료', () => {
+      run.materials.stone += 20;
+      run.materials.silver += 20;
+      run.materials.gold += 20;
+    }],
+    ['임계', () => {
+      for (const slot of ['pickaxe', 'sword'] as const) {
+        const item = run.gear[slot];
+        if (item.tier === 'basic') continue;
+        item.durability = getMaxDurability(slot, item.tier) * overdrive.maxDurabilityRatio;
+      }
+    }],
+    ['금광석', () => {
+      if (canMine()) run.block = { kind: 'gold', hp: 40, maxHp: 40 };
+    }],
+    // 다음 칼 공격에 분노하도록 체력을 맞춘다
+    ['분노', () => {
+      if (run.enemy) run.enemy.hp = run.enemy.maxHp * enemies.rage.belowHpRatio;
+    }],
+    ['화염', () => {
+      if (run.enemy) run.enemy.attacksDone = enemies.dragonFlame.everyAttacks - 1;
+    }],
+  ];
+  addColumn(scene, 332, actions);
+  addColumn(scene, 28, gambleActions);
+}
+
+function addColumn(
+  scene: Phaser.Scene,
+  x: number,
+  actions: readonly (readonly [string, () => void])[],
+): void {
   actions.forEach(([label, onClick], index) => {
     new Button(scene, {
-      x: 332,
+      x,
       y: 322 + index * 48,
       width: 48,
       height: 44,

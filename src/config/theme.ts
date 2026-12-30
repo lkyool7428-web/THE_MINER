@@ -29,6 +29,12 @@ export const COLORS = {
   playerHp: 0xc93a3a,
   fever: 0xe8702a,
   feverActive: 0xff2e4d,
+  /** 무리한 채굴로 달아오른 곡괭이, 임계 돌파의 빛, 용의 화염 */
+  heated: 0xff3b1f,
+  heatedCrack: 0xffe066,
+  overdrive: 0xffb020,
+  flame: 0xff7a1a,
+  rage: 0xff1f3d,
   tnt: 0xe03131,
   tntBand: 0xfff3bf,
   water: 0x4dabf7,
@@ -60,6 +66,8 @@ export const COLORS = {
   timeLowText: '#ff4d4d',
   criticalText: '#ffd43b',
   feverText: '#ff9f43',
+  overdriveText: '#ffb020',
+  flameText: '#ff9f43',
   diamondText: '#a8dcff',
   disabledText: '#b5a99e',
 } as const;
@@ -188,11 +196,13 @@ export const GEAR_BAR = {
   top: 544,
   firstX: 48,
   gap: 88,
-  nameY: 566,
-  barY: 590,
+  nameY: 554,
+  barY: 567,
   barWidth: 72,
-  barHeight: 8,
-  valueY: 612,
+  barHeight: 6,
+  valueY: 579,
+  /** 장비마다 하나씩 있는 즉시 수리 버튼 */
+  repair: { y: 613, width: 80, height: 46, fontSize: 13 },
   button: { x: 312, y: 592, width: 76, height: 64 },
 } as const;
 
@@ -217,11 +227,15 @@ export const ENEMY = {
   hurtMs: 80,
   lungeOffset: 44,
   lungeMs: 220,
+  rageAlpha: 0.4,
+  /** 용의 화염이 광부 쪽으로 뿜어지는 시간 */
+  flameMs: 420,
 } as const;
 
-/** intensity는 화면 크기에 대한 비율. 크리티컬 < 연쇄 파쇄 < 용암 < TNT 순으로 세다 */
+/** intensity는 화면 크기에 대한 비율. 크리티컬 < 연쇄 파쇄 < 용암 < 화염 < TNT 순으로 세다 */
 export const SHAKE = {
   enemy: { ms: 140, intensity: 0.008 },
+  flame: { ms: 240, intensity: 0.014 },
   critical: { ms: 90, intensity: 0.004 },
   chain: { ms: 160, intensity: 0.008 },
   lava: { ms: 200, intensity: 0.011 },

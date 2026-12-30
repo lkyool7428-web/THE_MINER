@@ -1,5 +1,5 @@
 // 게임의 모든 수치. GAME_DESIGN.md와 항상 함께 고친다.
-// 1~7장의 수치가 지금 적용되는 규칙이고, 8장의 수치는 맨 아래 RULES_V2에 모아 두었다.
+// 8장(6단계)의 수치는 아래 RULES_V2에 모아 두었다. 1~7장과 다르면 8장을 따른다.
 
 export type Material = 'stone' | 'silver' | 'gold';
 export type GearTier = 'basic' | 'stone' | 'silver' | 'gold';
@@ -125,10 +125,8 @@ export const COMBAT = {
   minDamage: 1,
 } as const;
 
-/** 체력과 공격력은 base + perMeter × 깊이 */
+/** 체력과 공격력은 8-5의 RULES_V2.enemies에 있다 */
 export const CENTIPEDE = {
-  hp: { base: 50, perMeter: 0.4 },
-  attack: { base: 8, perMeter: 0.022 },
   firstDepth: 100,
   interval: { min: 70, max: 130 },
   healOnKill: 30,
@@ -137,8 +135,6 @@ export const CENTIPEDE = {
 } as const;
 
 export const DRAGON = {
-  hp: { base: 100, perMeter: 0.5 },
-  attack: { base: 12, perMeter: 0.018 },
   fixedDepths: [500, 1000],
   /** 이 깊이를 넘으면 등장하는 적이 chance 확률로 용이 된다 */
   randomAfterDepth: 1000,
@@ -172,11 +168,11 @@ export const RULES_V2 = {
     chainBreak: true,
     specialBlocks: true,
     timeLimit: true,
-    tierPenalty: false,
-    overdrive: false,
-    repair: false,
-    breakPenalty: false,
-    strongEnemies: false,
+    tierPenalty: true,
+    overdrive: true,
+    repair: true,
+    breakPenalty: true,
+    strongEnemies: true,
     gearLook: false,
     /** 층 이름 표시와 BGM. 층별 색과 무늬는 이미 적용했다 (LAYERS) */
     layerNamesAndMusic: false,
@@ -240,7 +236,8 @@ export const RULES_V2 = {
   /** 부서져 한 등급 내려간 장비에 남는 내구도 비율 */
   brokenGearDurabilityRatio: 0.5,
 
-  // 8-5. 강화된 빌런. 등장 간격과 처치 회복은 4장 그대로다
+  // 8-5. 강화된 빌런. 등장 간격과 처치 회복은 4장 그대로다.
+  // 체력과 공격력은 base + perMeter × 깊이
   enemies: {
     centipede: {
       hp: { base: 80, perMeter: 0.6 },
@@ -273,4 +270,20 @@ export const RULES_V2 = {
     oreBonus: { chance: 0.15, ms: 3000 },
     killBonusMs: { centipede: 15_000, dragon: 30_000 },
   },
+} as const;
+
+// ── 8-10. 밸런스 기준 ───────────────────────────
+/** 연타 속도별 목표. scripts/balance.mjs가 모의 실행 결과와 비교한다 */
+export const BALANCE_TARGETS = [
+  { tapsPerSecond: 3, medianDepth: 274, diamondRate: 0 },
+  { tapsPerSecond: 5, medianDepth: 1153, diamondRate: 0.83 },
+  { tapsPerSecond: 7, medianDepth: 1479, diamondRate: 1 },
+] as const;
+
+export const BALANCE_CHECK = {
+  runs: 2000,
+  /** 자동 플레이가 수리하는 내구도 비율. 10%는 임계 돌파를 쓰지 않고, 5%는 절반쯤 쓴다 */
+  repairRatios: [0.1, 0.05],
+  /** 장비를 만들지 않는 판을 잴 때의 연타 속도 */
+  bareTapsPerSecond: 7,
 } as const;

@@ -101,6 +101,8 @@ describe('채굴', () => {
     '나무 곡괭이로 %s 블록을 깨면 내려가지만 재료는 없다',
     (kind) => {
       const state = stateWithBlock(kind);
+      // 등급 차이 벌칙으로 힘이 절반이라 한 번에 깨지는 체력으로 맞춘다
+      state.block.hp = 0.5;
       expect(hitBlock(state, SOIL).broken).toEqual({ kind, gained: 0 });
       expect(state.depth).toBe(1);
       expect(state.materials).toEqual({ stone: 0, silver: 0, gold: 0 });
@@ -140,7 +142,8 @@ describe('채굴', () => {
     const state = stateWithBlock('silver', 'stone');
     state.gear.pickaxe.durability = 1;
     const result = hitBlock(state, SOIL);
-    expect(result.broken?.gained).toBe(2);
+    // 임계 돌파 중이라 2개 대신 4개를 얻는다
+    expect(result.broken?.gained).toBe(4);
     expect(result.pickaxeWear.brokeTo).toBe('basic');
   });
 });
@@ -153,7 +156,7 @@ describe('미리 보이는 블록', () => {
       expect(state.upcoming).toHaveLength(MINE_VIEW.previewRows);
       const expected = [...state.upcoming];
       const { depth } = state;
-      state.block.hp = 1;
+      state.block.hp = 0.5;
       hitBlock(state, rng);
       expect(state.depth).toBe(depth + 1);
       expect([state.block, ...state.upcoming.slice(0, -1)]).toEqual(expected);

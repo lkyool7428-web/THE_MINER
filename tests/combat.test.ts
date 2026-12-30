@@ -21,12 +21,12 @@ describe('받는 피해', () => {
   });
 
   it('반올림한다', () => {
-    // 100m 지네: 8 + 2.2 = 10.2
+    // 100m 지네: 10 + 2.6 = 12.6
     const { attack } = createEnemy('centipede', 100);
-    expect(getDamageTaken(attack, 'basic')).toBe(10);
-    expect(getDamageTaken(attack, 'stone')).toBe(8);
-    expect(getDamageTaken(attack, 'silver')).toBe(6);
-    expect(getDamageTaken(attack, 'gold')).toBe(4);
+    expect(getDamageTaken(attack, 'basic')).toBe(13);
+    expect(getDamageTaken(attack, 'stone')).toBe(10);
+    expect(getDamageTaken(attack, 'silver')).toBe(8);
+    expect(getDamageTaken(attack, 'gold')).toBe(5);
   });
 
   it('아무리 줄어도 최소 1이다', () => {
@@ -36,9 +36,9 @@ describe('받는 피해', () => {
 
 describe('적의 능력치', () => {
   it.each([
-    ['centipede', 100, 90, 10.2],
-    ['dragon', 500, 350, 21],
-    ['dragon', 1000, 600, 30],
+    ['centipede', 100, 140, 12.6],
+    ['dragon', 500, 555, 24],
+    ['dragon', 1000, 930, 34],
   ] as const)('%s %im: 체력 %d, 공격력 %d', (kind, depth, hp, attack) => {
     const enemy = createEnemy(kind, depth);
     expect(enemy.maxHp).toBeCloseTo(hp);

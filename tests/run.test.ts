@@ -26,7 +26,7 @@ describe('전투', () => {
     const blockHp = run.block.hp;
     const result = tap(run, noCritical);
     expect(result).toMatchObject({ type: 'attack', damage: 5, defeated: null });
-    expect(run.enemy?.hp).toBe(85);
+    expect(run.enemy?.hp).toBe(135);
     expect(run.block.hp).toBe(blockHp);
     expect(run.gear.pickaxe.durability).toBe(200);
     expect(run.gear.sword.durability).toBe(79);
@@ -35,11 +35,11 @@ describe('전투', () => {
   it('적은 2초마다 공격하고, 맞으면 갑옷이 닳는다', () => {
     const run = createRun(rng, { depth: 100, gear: { armor: 'stone' } });
     expect(tick(run, 1999)).toEqual([]);
-    expect(tick(run, 1)).toMatchObject([{ damage: 8 }]);
-    expect(run.hp).toBe(92);
+    expect(tick(run, 1)).toMatchObject([{ damage: 10 }]);
+    expect(run.hp).toBe(90);
     expect(run.gear.armor.durability).toBe(19);
     expect(tick(run, 4000)).toHaveLength(2);
-    expect(run.hp).toBe(76);
+    expect(run.hp).toBe(70);
   });
 
   it.each([
@@ -82,7 +82,7 @@ describe('용과 다이아몬드', () => {
     expect(run.enemy?.kind).toBe('dragon');
 
     // 용이 살아 있는 동안에는 다이아몬드가 없고 땅도 파이지 않는다
-    for (let i = 0; i < 39; i += 1) {
+    for (let i = 0; i < 61; i += 1) {
       tap(run, noCritical);
       expect(run.enemy).not.toBeNull();
       expect(run.block.kind).not.toBe('diamond');

@@ -1,7 +1,7 @@
 import * as Phaser from 'phaser';
 import { REQUIRED_PICKAXE, RULES_V2, type Material } from '../config/balance';
 import { COLORS, NOTICE, RESULT, RENDER_SCALE, SHAKE } from '../config/theme';
-import { craft, type GearSlot, type WearResult } from '../core/gear';
+import { craft, repair, type GearSlot, type WearResult } from '../core/gear';
 import { GameClock } from '../core/gameClock';
 import { isOre } from '../core/mining';
 import { createRng, type Rng } from '../core/rng';
@@ -67,9 +67,13 @@ export class GameScene extends Phaser.Scene {
     this.hud = new Hud(this);
     this.timer = new TimerView(this);
     this.burstBar = new BurstBar(this);
-    this.gearBar = new GearBar(this, () => {
-      if (!isOver(this.run)) this.craftWindow.open(this.run);
-    });
+    this.gearBar = new GearBar(
+      this,
+      () => {
+        if (!isOver(this.run)) this.craftWindow.open(this.run);
+      },
+      (slot) => this.repairGear(slot),
+    );
     // 테스트 설정으로 시작한 판은 랭킹과 최고 기록에 남지 않는다
     if (import.meta.env.DEV && this.setup) addDevPanel(this, this.run, () => this.hit());
     this.notice = new FloatingText(this, NOTICE.y, NOTICE.rise, NOTICE.ms);
@@ -145,6 +149,7 @@ export class GameScene extends Phaser.Scene {
     this.mine.playHit(hit, depth);
     if (hit.critical > 1) this.shake('critical');
     this.showWear('pickaxe', hit.pickaxeWear);
+    this.showPenalty(hit);
     this.showGain(hit);
     this.showBurst(hit);
     // 함께 일어난 일 가운데 가장 급한 소식이 남게 마지막에 알린다
@@ -186,6 +191,9 @@ export class GameScene extends Phaser.Scene {
     this.enemyView.playHurt(result.damage, result.critical);
     if (result.critical > 1) this.shake('critical');
     this.showWear('sword', result.swordWear);
+    if (result.enraged && this.run.enemy) {
+      this.notice.show(`${ENEMY_NAMES[this.run.enemy.kind]} 분노! 공격이 빨라져요`, COLORS.dangerText);
+    }
     if (result.defeated) {
       const { kind, healed } = result.defeated;
       this.notice.show(`${ENEMY_NAMES[kind]} 처치!`, COLORS.warnText);
@@ -193,10 +201,13 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  private showEnemyAttack({ damage, armorWear }: EnemyAttack): void {
-    this.enemyView.playAttack();
-    this.mine.showPopup(`-${damage}`, COLORS.dangerText);
-    this.shake('enemy');
+  private showEnemyAttack({ damage, flame, armorWear }: EnemyAttack): void {
+    this.enemyView.playAttack(flame);
+    this.mine.showPopup(
+      flame ? `화염 -${damage}` : `-${damage}`,
+      flame ? COLORS.flameText : COLORS.dangerText,
+    );
+    this.shake(flame ? 'flame' : 'enemy');
     this.showWear('armor', armorWear);
   }
 
@@ -222,11 +233,37 @@ export class GameScene extends Phaser.Scene {
     this.craftWindow.update(this.run);
   }
 
+  /** 시간을 멈추지 않고 바로 고친다. 전투 중에도 할 수 있다 */
+  private repairGear(slot: GearSlot): void {
+    if (isOver(this.run) || this.craftWindow.isOpen) return;
+    if (repair(this.run.gear, this.run.materials, slot) !== 'ok') return;
+    this.notice.show(`${SLOT_NAMES[slot]} 수리 완료!`, COLORS.healText);
+    this.refresh();
+  }
+
+  /** 등급이 너무 높은 광석을 때렸을 때의 벌칙을 알린다 */
+  private showPenalty({ penalized, damage, pickaxeWear }: MineResult): void {
+    if (!penalized || pickaxeWear.brokeTo) return;
+    const { tierPenalty } = RULES_V2;
+    // 내구도가 무한인 나무 곡괭이는 힘이 줄어든다
+    const message =
+      this.run.gear.pickaxe.tier === 'basic'
+        ? `단단해요! 힘 ${damage}`
+        : `내구도 -${tierPenalty.durabilityLoss}!`;
+    this.mine.showPopup(message, COLORS.dangerText);
+  }
+
   private showWear(slot: GearSlot, wear: WearResult): void {
     if (wear.brokeTo) {
       this.notice.show(
         `${SLOT_NAMES[slot]} 파손! → ${getGearName(slot, wear.brokeTo)}`,
         COLORS.dangerText,
+      );
+    } else if (wear.enteredOverdrive) {
+      const { damageMultiplier } = RULES_V2.overdrive;
+      this.notice.show(
+        `임계 돌파! ${SLOT_NAMES[slot]} 피해 ${damageMultiplier}배`,
+        COLORS.overdriveText,
       );
     } else if (wear.becameLow) {
       this.notice.show(`${SLOT_NAMES[slot]} 내구도 부족!`, COLORS.dangerText);
@@ -254,6 +291,6 @@ export class GameScene extends Phaser.Scene {
     this.hud.update(this.run);
     this.timer.update(this.run);
     this.burstBar.update(this.run);
-    this.gearBar.update(this.run.gear);
+    this.gearBar.update(this.run);
   }
 }

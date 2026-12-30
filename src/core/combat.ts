@@ -3,6 +3,7 @@ import {
   CENTIPEDE,
   COMBAT,
   DRAGON,
+  RULES_V2,
   SWORDS,
   type GearTier,
 } from '../config/balance';
@@ -17,13 +18,15 @@ export interface Enemy {
   hp: number;
   /** 다음 공격까지 남은 시간 */
   nextAttackMs: number;
+  /** 지금까지 한 공격 횟수. 용의 화염 순서를 센다 */
+  attacksDone: number;
 }
 
 const ENEMIES = { centipede: CENTIPEDE, dragon: DRAGON } as const;
 const DRAGON_DEPTHS: readonly number[] = DRAGON.fixedDepths;
 
 export function createEnemy(kind: EnemyKind, depth: number): Enemy {
-  const { hp, attack } = ENEMIES[kind];
+  const { hp, attack } = RULES_V2.enemies[kind];
   const maxHp = hp.base + hp.perMeter * depth;
   return {
     kind,
@@ -31,7 +34,31 @@ export function createEnemy(kind: EnemyKind, depth: number): Enemy {
     hp: maxHp,
     attack: attack.base + attack.perMeter * depth,
     nextAttackMs: COMBAT.enemyAttackIntervalMs,
+    attacksDone: 0,
   };
+}
+
+export function isEnraged(enemy: Enemy): boolean {
+  return enemy.hp < enemy.maxHp * RULES_V2.enemies.rage.belowHpRatio;
+}
+
+/** 공격을 마친 뒤 다음 공격까지의 간격. 분노하면 짧아진다 */
+export function getAttackInterval(enemy: Enemy): number {
+  return isEnraged(enemy)
+    ? RULES_V2.enemies.rage.attackIntervalMs
+    : COMBAT.enemyAttackIntervalMs;
+}
+
+/** 다음 공격이 용의 화염인지 */
+export function isFlameNext(enemy: Enemy): boolean {
+  const { everyAttacks } = RULES_V2.enemies.dragonFlame;
+  return enemy.kind === 'dragon' && (enemy.attacksDone + 1) % everyAttacks === 0;
+}
+
+/** 갑옷으로 줄이기 전, 다음 공격의 공격력 */
+export function getNextAttackPower(enemy: Enemy): number {
+  const { damageMultiplier } = RULES_V2.enemies.dragonFlame;
+  return enemy.attack * (isFlameNext(enemy) ? damageMultiplier : 1);
 }
 
 export function getHealOnKill(kind: EnemyKind): number {

@@ -13,7 +13,8 @@ import {
   WORLD,
 } from '../config/theme';
 import { isFever } from '../core/burst';
-import { isOre, isSpecial, type Block, type BlockKind } from '../core/mining';
+import { isOverdrive } from '../core/gear';
+import { hasTierPenalty, isOre, isSpecial, type Block, type BlockKind } from '../core/mining';
 import type { MineResult, RunState } from '../core/run';
 import { addDiamond } from './diamond';
 import { FloatingText } from './FloatingText';
@@ -78,6 +79,10 @@ export class MineView {
   private readonly sword: Phaser.GameObjects.Container;
   private readonly swordBlade: Phaser.GameObjects.Rectangle;
   private readonly pickaxeHead: Phaser.GameObjects.Rectangle;
+  /** 무리한 채굴로 달아오른 곡괭이의 균열 */
+  private readonly pickaxeCracks: Phaser.GameObjects.Graphics;
+  /** 달아오름이나 임계 돌파를 알리는 도구 둘레의 빛 */
+  private readonly toolGlow: Phaser.GameObjects.Ellipse;
   private readonly popup: FloatingText;
   private readonly damageText: FloatingText;
   private readonly shards: Shards;
@@ -131,9 +136,16 @@ export class MineView {
     this.world = [back, front];
 
     this.pickaxeHead = scene.add.rectangle(1, -38, 34, 8, COLORS.pickHead);
+    this.pickaxeCracks = scene.add.graphics();
+    this.pickaxeCracks.lineStyle(2, COLORS.heatedCrack);
+    for (const x of [-11, -1, 9]) {
+      this.pickaxeCracks.lineBetween(x, -42, x + 3, -38).lineBetween(x + 3, -38, x, -34);
+    }
+    this.toolGlow = scene.add.ellipse(1, -34, 52, 34, COLORS.overdrive, 0.5);
     this.pickaxe = scene.add.container(0, 0, [
       scene.add.rectangle(0.5, -17, 5, 42, COLORS.wood),
       this.pickaxeHead,
+      this.pickaxeCracks,
     ]);
     this.swordBlade = scene.add.rectangle(0, -26, 8, 34, COLORS.pickHead);
     this.sword = scene.add.container(0, 0, [
@@ -141,6 +153,7 @@ export class MineView {
       scene.add.rectangle(0, -8, 20, 4, COLORS.wood),
     ]);
     this.hand = scene.add.container(8, -32, [
+      this.toolGlow,
       this.pickaxe,
       this.sword,
       scene.add.rectangle(0, 0, 10, 9, COLORS.skin),
@@ -197,7 +210,15 @@ export class MineView {
     const { pickaxe, sword } = state.gear;
     const fighting = state.enemy !== null;
     this.pickaxe.setVisible(!fighting);
-    this.pickaxeHead.setFillStyle(GEAR_COLORS[pickaxe.tier]);
+    // 나무 곡괭이는 내구도가 줄지 않으므로 달아오르지 않는다
+    const heated =
+      pickaxe.tier !== 'basic' && hasTierPenalty(pickaxe.tier, state.block.kind);
+    this.pickaxeHead.setFillStyle(heated ? COLORS.heated : GEAR_COLORS[pickaxe.tier]);
+    this.pickaxeCracks.setVisible(heated);
+    const heatedNow = heated && !fighting;
+    this.toolGlow
+      .setVisible(heatedNow || isOverdrive(state.gear, fighting ? 'sword' : 'pickaxe'))
+      .setFillStyle(heatedNow ? COLORS.heated : COLORS.overdrive, 0.5);
     this.sword.setVisible(fighting && sword.tier !== 'basic');
     this.swordBlade.setFillStyle(GEAR_COLORS[sword.tier]);
 

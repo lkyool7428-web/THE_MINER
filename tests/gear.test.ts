@@ -22,24 +22,28 @@ describe('내구도', () => {
     ['pickaxe', 800, 400, 200],
     ['sword', 160, 120, 80],
     ['armor', 40, 30, 20],
-  ] as const)('%s: 금 → 은 → 돌 → 기본으로 한 등급씩, 가득 찬 채로 돌아간다', (slot, gold, silver, stone) => {
+  ] as const)('%s: 금 → 은 → 돌 → 기본으로 한 등급씩, 내구도가 절반만 남은 채 내려간다', (slot, gold, silver, stone) => {
     const gear = gearWith(slot, 'gold');
     const wearOut = (times: number) => {
       for (let i = 0; i < times - 1; i += 1) expect(wearGear(gear, slot).brokeTo).toBeNull();
       return wearGear(gear, slot).brokeTo;
     };
     expect(wearOut(gold)).toBe('silver');
-    expect(gear[slot]).toEqual({ tier: 'silver', durability: silver });
-    expect(wearOut(silver)).toBe('stone');
-    expect(gear[slot]).toEqual({ tier: 'stone', durability: stone });
-    expect(wearOut(stone)).toBe('basic');
+    expect(gear[slot]).toEqual({ tier: 'silver', durability: silver / 2 });
+    expect(wearOut(silver / 2)).toBe('stone');
+    expect(gear[slot]).toEqual({ tier: 'stone', durability: stone / 2 });
+    expect(wearOut(stone / 2)).toBe('basic');
     expect(gear[slot]).toEqual({ tier: 'basic', durability: Infinity });
   });
 
   it('나무 곡괭이는 닳지 않는다', () => {
     const gear = createGear();
     for (let i = 0; i < 5000; i += 1) {
-      expect(wearGear(gear, 'pickaxe')).toEqual({ brokeTo: null, becameLow: false });
+      expect(wearGear(gear, 'pickaxe')).toEqual({
+        brokeTo: null,
+        becameLow: false,
+        enteredOverdrive: false,
+      });
     }
     expect(gear.pickaxe).toEqual({ tier: 'basic', durability: Infinity });
   });

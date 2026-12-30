@@ -1,7 +1,7 @@
 import * as Phaser from 'phaser';
 import { SCREEN } from '../config/balance';
 import { COLORS, DAMAGE_TEXT, ENEMY, WORLD } from '../config/theme';
-import { isAttackWarning, type Enemy, type EnemyKind } from '../core/combat';
+import { isAttackWarning, isEnraged, isFlameNext, type Enemy, type EnemyKind } from '../core/combat';
 import { FloatingText } from './FloatingText';
 import { ENEMY_NAMES } from './labels';
 import { addText } from './view';
@@ -25,6 +25,11 @@ export class EnemyView {
   private readonly body: Phaser.GameObjects.Container;
   private readonly shapes: Readonly<Record<EnemyKind, Phaser.GameObjects.Graphics>>;
   private readonly glow: Phaser.GameObjects.Ellipse;
+  private readonly rageAura: Phaser.GameObjects.Ellipse;
+  /** 화염 예고 때 용의 입에서 새어 나오는 불씨 */
+  private readonly embers: Phaser.GameObjects.Graphics;
+  /** 광부 쪽으로 뿜는 화염 */
+  private readonly flame: Phaser.GameObjects.Graphics;
   private readonly warning: Phaser.GameObjects.Text;
   private readonly hpFill: Phaser.GameObjects.Rectangle;
   private readonly label: Phaser.GameObjects.Text;
@@ -34,11 +39,24 @@ export class EnemyView {
     const centerY = WORLD.groundY + SIZE / 2;
     const hole = scene.add.rectangle(CENTER_X, centerY, SIZE, SIZE, COLORS.dim, ENEMY.holeAlpha);
     this.glow = scene.add.ellipse(0, 0, ENEMY.glowWidth, ENEMY.glowHeight, COLORS.hpLow, 0.45);
+    this.rageAura = scene.add.ellipse(
+      0,
+      0,
+      ENEMY.glowWidth,
+      ENEMY.glowHeight,
+      COLORS.rage,
+      ENEMY.rageAlpha,
+    );
+    this.embers = scene.add.graphics();
+    this.embers.fillStyle(COLORS.flame).fillCircle(-14, 24, 12).fillCircle(14, 24, 12);
+    this.embers.fillStyle(COLORS.lavaLight).fillCircle(-10, 26, 6).fillCircle(10, 26, 6);
     this.shapes = { centipede: this.drawCentipede(), dragon: this.drawDragon() };
     this.body = scene.add.container(CENTER_X, centerY, [
+      this.rageAura,
       this.glow,
       this.shapes.centipede,
       this.shapes.dragon,
+      this.embers,
     ]).setScale(ENEMY.scale);
     this.warning = addText(scene, ENEMY.warningX, ENEMY.warningY, '!', 48, COLORS.dangerText);
     this.warning.setStroke('#1b1410', 6);
@@ -63,6 +81,8 @@ export class EnemyView {
       this.hpFill,
       this.label,
     ]);
+    // 용과 광부보다 앞에 보이도록 나중에 만든다
+    this.flame = this.drawFlame();
     this.damageText = new FloatingText(scene, ENEMY.damageY, ENEMY.damageRise, ENEMY.damageMs, ENEMY.damageX);
   }
 
@@ -74,9 +94,20 @@ export class EnemyView {
     const warning = isAttackWarning(enemy);
     this.warning.setVisible(warning);
     this.glow.setVisible(warning);
+    // 화염은 색과 문구, 입가의 불씨로 보통 공격과 구별한다
+    const flameWarning = warning && isFlameNext(enemy);
+    this.warning
+      .setText(flameWarning ? '화염!' : '!')
+      .setFontSize(flameWarning ? 34 : 48)
+      .setColor(flameWarning ? COLORS.flameText : COLORS.dangerText);
+    this.glow.setFillStyle(flameWarning ? COLORS.flame : COLORS.hpLow, flameWarning ? 0.8 : 0.45);
+    this.embers.setVisible(flameWarning);
+    const enraged = isEnraged(enemy);
+    this.rageAura.setVisible(enraged);
+    this.label.setColor(enraged ? COLORS.timeLowText : COLORS.text);
     this.hpFill.scaleX = enemy.hp / enemy.maxHp;
     this.label.setText(
-      `${ENEMY_NAMES[enemy.kind]} ${Math.ceil(enemy.hp)}/${Math.ceil(enemy.maxHp)}`,
+      `${enraged ? '분노한 ' : ''}${ENEMY_NAMES[enemy.kind]} ${Math.ceil(enemy.hp)}/${Math.ceil(enemy.maxHp)}`,
     );
   }
 
@@ -90,8 +121,18 @@ export class EnemyView {
     this.moveBody(ENEMY.hurtOffset, ENEMY.hurtMs);
   }
 
-  playAttack(): void {
+  playAttack(flame: boolean): void {
     this.moveBody(-ENEMY.lungeOffset, ENEMY.lungeMs);
+    if (!flame) return;
+    this.scene.tweens.killTweensOf(this.flame);
+    this.flame.setAlpha(1).setScale(0.4);
+    this.scene.tweens.add({
+      targets: this.flame,
+      scale: { value: 1, ease: 'Quad.easeOut' },
+      // 다 뿜을 때까지 또렷하다가 끝에서 사라진다
+      alpha: { value: 0, ease: 'Cubic.easeIn' },
+      duration: ENEMY.flameMs,
+    });
   }
 
   /** 몸을 offset만큼 밀었다가 제자리로 돌려놓는다 */
@@ -100,6 +141,19 @@ export class EnemyView {
     this.scene.tweens.killTweensOf(this.body);
     this.body.y = homeY + offset;
     this.scene.tweens.add({ targets: this.body, y: homeY, duration });
+  }
+
+  private drawFlame(): Phaser.GameObjects.Graphics {
+    const g = this.scene.add.graphics({ x: CENTER_X, y: WORLD.groundY + SIZE / 2 });
+    g.fillStyle(COLORS.flame)
+      .fillTriangle(-14, 0, 14, 0, 0, -130)
+      .fillTriangle(-14, 0, 6, 0, -58, -104)
+      .fillTriangle(14, 0, -6, 0, 58, -104);
+    g.fillStyle(COLORS.lavaLight)
+      .fillTriangle(-8, 0, 8, 0, 0, -92)
+      .fillTriangle(-8, 0, 4, 0, -36, -72)
+      .fillTriangle(8, 0, -4, 0, 36, -72);
+    return g.setAlpha(0);
   }
 
   private drawCentipede(): Phaser.GameObjects.Graphics {

@@ -18,13 +18,14 @@ export function createBurstState(): BurstState {
   return { combo: 0, comboIdleMs: 0, feverGauge: 0, feverMs: 0 };
 }
 
-/** 이번 타격의 크리티컬 배율. 터지지 않으면 1 */
-export function rollCritical(rng: Rng): number {
-  if (rng() >= critical.chance) return 1;
+/** 이번 타격의 크리티컬 배율. 터지지 않으면 1. 임계 돌파 중에는 확률이 오른다 */
+export function rollCritical(rng: Rng, overdrive = false): number {
+  const chance = overdrive ? RULES_V2.overdrive.criticalChance : critical.chance;
+  if (rng() >= chance) return 1;
   const roll = rng();
   let threshold = 0;
-  for (const { multiplier, chance } of critical.multipliers) {
-    threshold += chance;
+  for (const { multiplier, chance: share } of critical.multipliers) {
+    threshold += share;
     if (roll < threshold) return multiplier;
   }
   return critical.multipliers[0].multiplier;

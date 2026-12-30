@@ -5,6 +5,7 @@ import {
   DURABILITY_WARNING_RATIO,
   GEAR_TIERS,
   PICKAXES,
+  RULES_V2,
   SWORDS,
   type GearTier,
   type Material,
@@ -25,8 +26,11 @@ export interface WearResult {
   readonly brokeTo: GearTier | null;
   /** 이번 사용으로 처음 경고 구간에 들어갔는지 */
   readonly becameLow: boolean;
+  /** 이번 사용으로 임계 돌파가 켜졌는지 */
+  readonly enteredOverdrive: boolean;
 }
 
+export type RepairStatus = 'ok' | 'basicTier' | 'fullDurability' | 'notEnoughMaterials';
 export type CraftStatus = 'ok' | 'lowerTier' | 'fullDurability' | 'notEnoughMaterials';
 
 const STATS: Readonly<Record<GearSlot, Readonly<Record<GearTier, { durability: number }>>>> = {
@@ -57,19 +61,66 @@ export function isLowDurability(gear: Gear, slot: GearSlot): boolean {
   return durability <= getMaxDurability(slot, tier) * DURABILITY_WARNING_RATIO;
 }
 
-/** 장비를 한 번 쓴다. 내구도가 0이 되면 한 등급 아래의 새 장비로 돌아간다 */
-export function wearGear(gear: Gear, slot: GearSlot): WearResult {
+/** 임계 돌파 중인지. 갑옷과 닳지 않는 기본 장비에는 없다 */
+export function isOverdrive(gear: Gear, slot: GearSlot): boolean {
+  const { tier, durability } = gear[slot];
+  if (slot === 'armor' || tier === 'basic') return false;
+  return durability <= getMaxDurability(slot, tier) * RULES_V2.overdrive.maxDurabilityRatio;
+}
+
+/** 임계 돌파로 커지는 피해 배율. 아니면 1 */
+export function getOverdriveMultiplier(gear: Gear, slot: GearSlot): number {
+  return isOverdrive(gear, slot) ? RULES_V2.overdrive.damageMultiplier : 1;
+}
+
+/** 장비를 한 번 쓴다. 내구도가 0이 되면 한 등급 아래로 내려가고 내구도는 절반만 남는다 */
+export function wearGear(
+  gear: Gear,
+  slot: GearSlot,
+  amount: number = DURABILITY_LOSS_PER_USE,
+): WearResult {
   const item = gear[slot];
-  if (item.tier === 'basic') return { brokeTo: null, becameLow: false };
+  if (item.tier === 'basic') return { brokeTo: null, becameLow: false, enteredOverdrive: false };
 
   const wasLow = isLowDurability(gear, slot);
-  item.durability -= DURABILITY_LOSS_PER_USE;
+  const wasOverdrive = isOverdrive(gear, slot);
+  item.durability -= amount;
   if (item.durability > 0) {
-    return { brokeTo: null, becameLow: !wasLow && isLowDurability(gear, slot) };
+    return {
+      brokeTo: null,
+      becameLow: !wasLow && isLowDurability(gear, slot),
+      enteredOverdrive: !wasOverdrive && isOverdrive(gear, slot),
+    };
   }
   const brokeTo = GEAR_TIERS[GEAR_TIERS.indexOf(item.tier) - 1] ?? 'basic';
-  gear[slot] = createItem(slot, brokeTo);
-  return { brokeTo, becameLow: false };
+  gear[slot] = {
+    tier: brokeTo,
+    durability: getMaxDurability(slot, brokeTo) * RULES_V2.brokenGearDurabilityRatio,
+  };
+  return { brokeTo, becameLow: false, enteredOverdrive: false };
+}
+
+export function getRepairStatus(
+  gear: Gear,
+  materials: Readonly<Materials>,
+  slot: GearSlot,
+): RepairStatus {
+  const { tier, durability } = gear[slot];
+  if (tier === 'basic') return 'basicTier';
+  if (durability >= getMaxDurability(slot, tier)) return 'fullDurability';
+  return materials[tier] >= RULES_V2.repair.cost[slot] ? 'ok' : 'notEnoughMaterials';
+}
+
+/** 같은 등급의 재료로 바로 고친다. 고칠 수 없으면 아무것도 바꾸지 않는다 */
+export function repair(gear: Gear, materials: Materials, slot: GearSlot): RepairStatus {
+  const status = getRepairStatus(gear, materials, slot);
+  const item = gear[slot];
+  if (status === 'ok' && item.tier !== 'basic') {
+    const max = getMaxDurability(slot, item.tier);
+    materials[item.tier] -= RULES_V2.repair.cost[slot];
+    item.durability = Math.min(max, item.durability + max * RULES_V2.repair.restoreRatio);
+  }
+  return status;
 }
 
 export function getCraftStatus(

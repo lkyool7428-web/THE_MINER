@@ -1,5 +1,6 @@
 import {
   DEPTH_ZONES,
+  DURABILITY_LOSS_PER_USE,
   DIAMOND,
   GEAR_TIERS,
   MATERIALS_PER_ORE,
@@ -11,7 +12,15 @@ import {
   type GearTier,
   type Material,
 } from '../config/balance';
-import { createGear, wearGear, type Gear, type Materials, type WearResult } from './gear';
+import {
+  createGear,
+  getOverdriveMultiplier,
+  isOverdrive,
+  wearGear,
+  type Gear,
+  type Materials,
+  type WearResult,
+} from './gear';
 import type { Rng } from './rng';
 
 export type SpecialKind = 'tnt' | 'water' | 'lava';
@@ -44,6 +53,8 @@ export interface HitResult {
   readonly broken: BrokenBlock | null;
   readonly pickaxeWear: WearResult;
   readonly damage: number;
+  /** 곡괭이보다 등급이 너무 높은 광석을 때려 벌칙을 받았는지 */
+  readonly penalized: boolean;
 }
 
 export interface HitOptions {
@@ -106,6 +117,13 @@ export function canCollect(pickaxe: GearTier, material: Material): boolean {
   return GEAR_TIERS.indexOf(pickaxe) >= GEAR_TIERS.indexOf(REQUIRED_PICKAXE[material]);
 }
 
+/** 광석 등급이 곡괭이보다 너무 높아 벌칙을 받는 조합인지 */
+export function hasTierPenalty(pickaxe: GearTier, kind: BlockKind): boolean {
+  if (!isOre(kind)) return false;
+  const gap = GEAR_TIERS.indexOf(kind) - GEAR_TIERS.indexOf(pickaxe);
+  return gap >= RULES_V2.tierPenalty.minTierGap;
+}
+
 function createBlock(depth: number, rng: Rng): Block {
   const maxHp = getBlockHp(depth);
   // 용을 이기면 다이아몬드로 바뀔 자리라, 얻지 못할 광석이 미리 보이지 않게 한다
@@ -136,17 +154,32 @@ export function hitBlock(
   { multiplier = 1, shatter = false }: HitOptions = {},
 ): HitResult {
   const { block } = state;
-  // 이번 타격으로 곡괭이가 부서져도 힘과 재료 획득은 때린 순간의 등급을 따른다
+  // 이번 타격으로 곡괭이가 부서져도 힘, 재료 획득, 임계 돌파는 때린 순간의 상태를 따른다
   const { tier } = state.gear.pickaxe;
-  const pickaxeWear = wearGear(state.gear, 'pickaxe');
+  const penalized = hasTierPenalty(tier, block.kind);
+  const { tierPenalty, overdrive } = RULES_V2;
+  const oreAmount = isOverdrive(state.gear, 'pickaxe')
+    ? overdrive.materialsPerOre
+    : MATERIALS_PER_ORE;
+  // 나무 곡괭이는 닳지 않으므로 내구도 대신 힘이 줄어든다
+  const powerMultiplier = penalized && tier === 'basic' ? tierPenalty.basicPowerMultiplier : 1;
+  const damage =
+    PICKAXES[tier].power *
+    powerMultiplier *
+    getOverdriveMultiplier(state.gear, 'pickaxe') *
+    multiplier;
+  const pickaxeWear = wearGear(
+    state.gear,
+    'pickaxe',
+    penalized ? tierPenalty.durabilityLoss : DURABILITY_LOSS_PER_USE,
+  );
 
-  const damage = PICKAXES[tier].power * multiplier;
   block.hp = shatter ? 0 : Math.max(0, block.hp - damage);
-  if (block.hp > 0) return { broken: null, pickaxeWear, damage };
+  if (block.hp > 0) return { broken: null, pickaxeWear, damage, penalized };
 
-  const gained = collect(state, block.kind, tier, MATERIALS_PER_ORE);
+  const gained = collect(state, block.kind, tier, oreAmount);
   descend(state, rng);
-  return { broken: { kind: block.kind, gained }, pickaxeWear, damage };
+  return { broken: { kind: block.kind, gained }, pickaxeWear, damage, penalized };
 }
 
 /** 연쇄 파쇄나 낙하로 블록 하나를 지나친다. 광석은 적게 얻고 특수 블록은 발동하지 않는다 */

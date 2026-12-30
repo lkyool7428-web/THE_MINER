@@ -10,15 +10,27 @@ import {
 } from './burst';
 import {
   createEnemy,
+  getAttackInterval,
   getDamageTaken,
   getEnemyKindAt,
   getHealOnKill,
+  getNextAttackPower,
   getSwordAttack,
+  isEnraged,
+  isFlameNext,
   rollNextEnemyDepth,
   type Enemy,
   type EnemyKind,
 } from './combat';
-import { createItem, wearGear, type GearSlot, type Materials, type WearResult } from './gear';
+import {
+  createItem,
+  getOverdriveMultiplier,
+  isOverdrive,
+  wearGear,
+  type GearSlot,
+  type Materials,
+  type WearResult,
+} from './gear';
 import {
   createDiamondBlock,
   createMiningState,
@@ -88,6 +100,8 @@ export type TapResult =
       readonly damage: number;
       readonly critical: number;
       readonly swordWear: WearResult;
+      /** 이번 공격으로 적이 분노했는지 */
+      readonly enraged: boolean;
       readonly defeated: {
         readonly kind: EnemyKind;
         readonly healed: number;
@@ -97,6 +111,8 @@ export type TapResult =
 
 export interface EnemyAttack {
   readonly damage: number;
+  /** 용의 화염 공격인지 */
+  readonly flame: boolean;
   readonly armorWear: WearResult;
 }
 
@@ -143,7 +159,7 @@ function mine(run: RunState, rng: Rng): MineResult {
   const startDepth = run.depth;
   const before = { ...run.materials };
   const { tier } = run.gear.pickaxe;
-  const critical = rollCritical(rng);
+  const critical = rollCritical(rng, isOverdrive(run.gear, 'pickaxe'));
   // 피버를 켠 타격은 다음 타격부터 세진다
   const multiplier = critical * getFeverMultiplier(run);
   const feverStarted = countMiningHit(run);
@@ -185,7 +201,8 @@ function applySpecial(run: RunState, kind: SpecialKind): SpecialEffect {
   }
   const damage = getDamageTaken(RULES_V2.specialBlocks.lava.damage, run.gear.armor.tier);
   run.hp = Math.max(0, run.hp - damage);
-  return { kind, damage, armorWear: wearGear(run.gear, 'armor') };
+  const { armorWear } = RULES_V2.specialBlocks.lava;
+  return { kind, damage, armorWear: wearGear(run.gear, 'armor', armorWear) };
 }
 
 /** 한 칸씩 내려가며 목표 깊이까지 간다. 빌런을 만나거나 다이아몬드 블록이 있으면 멈춘다 */
@@ -225,10 +242,13 @@ export function tick(run: RunState, elapsedMs: number): EnemyAttack[] {
 
   enemy.nextAttackMs -= passedMs;
   while (enemy.nextAttackMs <= 0 && run.hp > 0) {
-    enemy.nextAttackMs += COMBAT.enemyAttackIntervalMs;
-    const damage = getDamageTaken(enemy.attack, run.gear.armor.tier);
+    // 분노해도 이미 시작된 공격은 당기지 않고, 그다음 공격부터 빨라진다
+    enemy.nextAttackMs += getAttackInterval(enemy);
+    const flame = isFlameNext(enemy);
+    const damage = getDamageTaken(getNextAttackPower(enemy), run.gear.armor.tier);
+    enemy.attacksDone += 1;
     run.hp = Math.max(0, run.hp - damage);
-    attacks.push({ damage, armorWear: wearGear(run.gear, 'armor') });
+    attacks.push({ damage, flame, armorWear: wearGear(run.gear, 'armor') });
   }
   return attacks;
 }
@@ -244,11 +264,16 @@ function meetEnemy(run: RunState, rng: Rng): void {
 }
 
 function attackEnemy(run: RunState, enemy: Enemy, rng: Rng): TapResult {
-  const critical = rollCritical(rng);
-  const damage = getSwordAttack(run.gear.sword.tier) * critical;
+  const critical = rollCritical(rng, isOverdrive(run.gear, 'sword'));
+  const damage =
+    getSwordAttack(run.gear.sword.tier) * getOverdriveMultiplier(run.gear, 'sword') * critical;
   const swordWear = wearGear(run.gear, 'sword');
+  const wasEnraged = isEnraged(enemy);
   enemy.hp = Math.max(0, enemy.hp - damage);
-  if (enemy.hp > 0) return { type: 'attack', damage, critical, swordWear, defeated: null };
+  if (enemy.hp > 0) {
+    const enraged = !wasEnraged && isEnraged(enemy);
+    return { type: 'attack', damage, critical, swordWear, enraged, defeated: null };
+  }
 
   const healed = heal(run, getHealOnKill(enemy.kind));
   const timeBonusMs = getKillTimeBonus(enemy.kind);
@@ -261,6 +286,7 @@ function attackEnemy(run: RunState, enemy: Enemy, rng: Rng): TapResult {
     damage,
     critical,
     swordWear,
+    enraged: false,
     defeated: { kind: enemy.kind, healed, timeBonusMs },
   };
 }

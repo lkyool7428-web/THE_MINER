@@ -20,6 +20,7 @@
 - `npm run test`: 테스트 1회 실행
 - `npm run build`: 타입 검사 + 프로덕션 빌드
 - `npm run preview`: 빌드 결과 확인
+- `npm run balance`: 자동 플레이로 기획서 8-10의 기준과 비교
 
 ## 폴더 구조
 
@@ -32,6 +33,7 @@ src/
   ui/            HUD, 제작 창, 버튼
   services/      ranking.ts, storage.ts
 tests/           core 테스트
+scripts/         밸런스 점검 스크립트
 supabase/        SQL 마이그레이션, Edge Function
 ```
 
