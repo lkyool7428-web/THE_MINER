@@ -32,7 +32,7 @@ export class EnemyView {
 
   constructor(private readonly scene: Phaser.Scene) {
     const centerY = WORLD.groundY + SIZE / 2;
-    const hole = scene.add.rectangle(CENTER_X, centerY, SIZE, SIZE, COLORS.shaft);
+    const hole = scene.add.rectangle(CENTER_X, centerY, SIZE, SIZE, COLORS.dim, ENEMY.holeAlpha);
     this.glow = scene.add.ellipse(0, 0, ENEMY.glowWidth, ENEMY.glowHeight, COLORS.hpLow, 0.45);
     this.shapes = { centipede: this.drawCentipede(), dragon: this.drawDragon() };
     this.body = scene.add.container(CENTER_X, centerY, [

@@ -67,6 +67,26 @@ export const REQUIRED_PICKAXE: Readonly<Record<Material, GearTier>> = {
   gold: 'silver',
 };
 
+// ── 8-7. 지구의 층 (화면 분위기) ────────────────
+export type LayerId = 'crust' | 'mantle' | 'outerCore' | 'innerCore';
+
+export interface Layer {
+  readonly id: LayerId;
+  readonly name: string;
+  readonly fromDepth: number;
+}
+
+/** 얕은 층부터 순서대로 */
+export const LAYERS: readonly [Layer, ...Layer[]] = [
+  { id: 'crust', name: '지각', fromDepth: 0 },
+  { id: 'mantle', name: '맨틀', fromDepth: 300 },
+  { id: 'outerCore', name: '외핵', fromDepth: 600 },
+  { id: 'innerCore', name: '내핵', fromDepth: 1000 },
+];
+
+/** 이만큼 내려갈 때마다 색이 한 단계씩 바뀐다 */
+export const MOOD_STEP_METERS = 100;
+
 // ── 3장. 장비 ───────────────────────────────────
 /** 내구도 Infinity는 닳지 않음을 뜻한다 */
 export const PICKAXES: Readonly<Record<GearTier, { power: number; durability: number }>> = {
@@ -157,7 +177,8 @@ export const RULES_V2 = {
     breakPenalty: false,
     strongEnemies: false,
     gearLook: false,
-    layers: false,
+    /** 층 이름 표시와 BGM. 층별 색과 무늬는 이미 적용했다 (LAYERS) */
+    layerNamesAndMusic: false,
     rankingFlags: false,
     versionedRanking: false,
   },
@@ -234,16 +255,6 @@ export const RULES_V2 = {
 
   // 8-6. 장비 외형. 내구도가 이 비율 이하가 될 때마다 균열이 늘어난다
   gearCrackRatios: [0.5, 0.2],
-
-  // 8-7. 층과 분위기
-  layers: [
-    { fromDepth: 0, name: '지하층' },
-    { fromDepth: 100, name: '암반층' },
-    { fromDepth: 300, name: '용암층' },
-    { fromDepth: 600, name: '수정층' },
-    { fromDepth: 1000, name: '심연층' },
-  ],
-  moodStepMeters: 100,
 
   // 8-8. 그래픽
   targetFps: 60,

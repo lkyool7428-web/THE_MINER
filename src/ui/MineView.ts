@@ -1,10 +1,11 @@
 import * as Phaser from 'phaser';
 import { MINE_VIEW, SCREEN } from '../config/balance';
-import { COLORS, MATERIAL_COLORS, GEAR_COLORS, HUD, WORLD } from '../config/theme';
+import { COLORS, GEAR_BAR, GEAR_COLORS, GLOW, HUD, MATERIAL_COLORS, WORLD } from '../config/theme';
 import type { Block } from '../core/mining';
 import type { RunState } from '../core/run';
 import { addDiamond } from './diamond';
 import { FloatingText } from './FloatingText';
+import { ART_SIZE, drawRock, getPalette } from './layerArt';
 
 const CENTER_X = SCREEN.width / 2;
 const SIZE = WORLD.blockSize;
@@ -16,16 +17,8 @@ const MINE_LEFT = CENTER_X - MINE_WIDTH / 2;
 /** 광부 위쪽으로 보이는 줄 수. 내려가는 동안 빈틈이 없게 한 줄 더 그린다 */
 const ROWS_ABOVE = Math.ceil((WORLD.groundY - HUD.height) / SIZE) + 1;
 
-/** 블록 그림의 좌표 기준 크기. 실제 크기에 맞춰 줄여 그린다 */
-const ART_SIZE = 96;
+/** 블록 그림을 실제 크기에 맞춰 줄이는 비율 */
 const ART_SCALE = SIZE / ART_SIZE;
-
-/** 흙 알갱이 무늬 [x, y, 크기]. 칸마다 번갈아 쓴다 */
-const SPECKS = [
-  [[18, 20, 12], [62, 58, 16], [36, 78, 8]],
-  [[58, 16, 14], [22, 54, 10], [74, 74, 10]],
-  [[30, 34, 16], [70, 26, 8], [54, 72, 12]],
-] as const;
 
 /** 블록 안 광석 조각 [x, y, 크기] */
 const ORE_CHIPS = [
@@ -35,6 +28,8 @@ const ORE_CHIPS = [
   [14, 60, 16],
   [66, 60, 18],
 ] as const;
+/** 어느 층에서도 광석이 구별되게 두르는 어두운 테두리 */
+const ORE_OUTLINE = 3;
 
 /** 체력이 줄 때 차례로 나타나는 금 [x1, y1, x2, y2] */
 const CRACKS = [
@@ -47,9 +42,16 @@ const CRACKS = [
 
 /** 땅과 블록, 광부를 그린다. 게임 규칙은 모르고 상태를 보여주기만 한다 */
 export class MineView {
-  private readonly world: Phaser.GameObjects.Container;
+  /** 내려갈 때 함께 움직이는 땅. 핵의 빛은 움직이지 않도록 둘 사이에 둔다 */
+  private readonly world: readonly [
+    back: Phaser.GameObjects.Container,
+    front: Phaser.GameObjects.Container,
+  ];
   private readonly surface: Phaser.GameObjects.Container;
-  private readonly sides: Phaser.GameObjects.Graphics;
+  /** 가운데 줄을 뺀 벽, 양옆 칸, 파 내려온 통로 */
+  private readonly surroundings: Phaser.GameObjects.Graphics;
+  /** 아래에서 올라오는 핵의 빛 */
+  private readonly glow: Phaser.GameObjects.Graphics;
   /** 가운데 줄의 블록. 첫 번째가 지금 캐는 블록이다 */
   private readonly blocks: readonly Phaser.GameObjects.Graphics[];
   private drawnDepth: number | null = null;
@@ -74,20 +76,23 @@ export class MineView {
         .rectangle(SHAFT_RIGHT, 0, SCREEN.width - SHAFT_RIGHT, 10, COLORS.grass)
         .setOrigin(0),
     ]);
-    this.sides = scene.add.graphics();
+    this.surroundings = scene.add.graphics();
     this.blocks = Array.from({ length: MINE_VIEW.previewRows + 1 }, (_, row) =>
       scene.add
         .graphics({ x: SHAFT_LEFT, y: WORLD.groundY + row * SIZE })
         .setScale(ART_SCALE),
     );
-    this.world = scene.add.container(0, 0, [
-      this.drawWalls(),
-      this.sides,
-      this.surface,
-      ...this.blocks,
-    ]);
     this.diamond = addDiamond(scene, CENTER_X, WORLD.groundY + SIZE / 2, 0.6 * ART_SCALE);
-    this.world.add(this.diamond);
+    this.glow = scene.add.graphics();
+    this.glow
+      .fillGradientStyle(GLOW.color, GLOW.color, GLOW.color, GLOW.color, 0, 0, 1, 1)
+      .fillRect(0, GEAR_BAR.top - GLOW.height, SCREEN.width, GLOW.height);
+
+    const back = scene.add.container(0, 0, [this.surroundings, this.surface]);
+    // 빛이 광석의 색을 바꾸지 않게 가운데 줄을 빛보다 앞에 그린다
+    const front = scene.add.container(0, 0, [...this.blocks, this.diamond]);
+    back.setBelow(this.glow);
+    this.world = [back, front];
 
     this.pickaxeHead = scene.add.rectangle(1, -38, 34, 8, COLORS.pickHead);
     this.pickaxe = scene.add.container(0, 0, [
@@ -131,7 +136,8 @@ export class MineView {
       if (graphics) this.drawBlock(graphics, block, state.depth + row);
     });
     if (this.drawnDepth !== state.depth) {
-      this.drawSides(state.depth);
+      this.drawSurroundings(state.depth);
+      this.glow.setAlpha(getPalette(state.depth).glow);
       this.drawnDepth = state.depth;
     }
     this.diamond.setVisible(state.block.kind === 'diamond');
@@ -168,66 +174,46 @@ export class MineView {
 
   /** 땅이 한 칸 위로 올라오는 움직임으로 내려가는 느낌을 준다 */
   playDescend(): void {
-    this.scene.tweens.killTweensOf(this.world);
-    this.world.y = SIZE;
-    this.scene.tweens.add({ targets: this.world, y: 0, duration: WORLD.scrollMs });
+    for (const container of this.world) {
+      this.scene.tweens.killTweensOf(container);
+      container.y = SIZE;
+    }
+    this.scene.tweens.add({ targets: [...this.world], y: 0, duration: WORLD.scrollMs });
   }
 
   showPopup(message: string, color: string): void {
     this.popup.show(message, color);
   }
 
-  /** 광산 바깥의 단단한 벽과, 가운데로 이어지는 빈 통로 */
-  private drawWalls(): Phaser.GameObjects.Graphics {
-    const g = this.scene.add.graphics();
-    // 내려가는 동안에도 빈틈이 없게 화면 위아래로 넉넉히 그린다
-    const top = -SIZE;
-    const height = SCREEN.height + SIZE * 2;
-    g.fillStyle(COLORS.blockEdge).fillRect(0, top, SCREEN.width, height);
-    g.fillStyle(COLORS.shaft).fillRect(SHAFT_LEFT, top, SIZE, WORLD.groundY - top);
-    return g;
-  }
-
-  /** 양옆 칸. 재료가 없는 자리라 흙으로만 그린다 */
-  private drawSides(depth: number): void {
-    const g = this.sides.clear();
+  /** 칸마다 그 깊이의 층으로 그려, 다가오는 층이 아래에서부터 보이게 한다 */
+  private drawSurroundings(depth: number): void {
+    const g = this.surroundings.clear();
     for (let row = -ROWS_ABOVE; row <= MINE_VIEW.previewRows; row += 1) {
       const blockDepth = depth + row;
       if (blockDepth < 0) continue;
+      const y = WORLD.groundY + row * SIZE;
+      const { wall, shaft } = getPalette(blockDepth);
+      g.fillStyle(wall).fillRect(0, y, SCREEN.width, SIZE);
+      if (row < 0) g.fillStyle(shaft).fillRect(SHAFT_LEFT, y, SIZE, SIZE);
+      // 양옆 칸은 재료가 없는 자리라 바탕만 그린다
       for (let column = 0; column < MINE_VIEW.columns; column += 1) {
         if (column === CENTER_COLUMN) continue;
         const x = MINE_LEFT + column * SIZE;
-        const y = WORLD.groundY + row * SIZE;
-        this.drawSoil(g, x, y, ART_SCALE, blockDepth + column);
+        drawRock(g, x, y, ART_SCALE, blockDepth, blockDepth + column);
         g.fillStyle(COLORS.dim, WORLD.sideShade).fillRect(x, y, SIZE, SIZE);
       }
     }
   }
 
-  private drawSoil(
-    g: Phaser.GameObjects.Graphics,
-    x: number,
-    y: number,
-    scale: number,
-    pattern: number,
-  ): void {
-    const size = ART_SIZE * scale;
-    g.fillStyle(COLORS.soil).fillRect(x, y, size, size);
-    g.fillStyle(COLORS.soilDark);
-    for (const [dx, dy, speck] of SPECKS[pattern % SPECKS.length] ?? SPECKS[0]) {
-      g.fillRect(x + dx * scale, y + dy * scale, speck * scale, speck * scale);
-    }
-    const line = 4 * scale;
-    g.lineStyle(line, COLORS.blockEdge);
-    g.strokeRect(x + line / 2, y + line / 2, size - line, size - line);
-  }
-
   private drawBlock(g: Phaser.GameObjects.Graphics, block: Block, depth: number): void {
     g.clear();
-    this.drawSoil(g, 0, 0, 1, depth + CENTER_COLUMN);
+    drawRock(g, 0, 0, 1, depth, depth + CENTER_COLUMN);
     if (block.kind !== 'soil' && block.kind !== 'diamond') {
-      g.fillStyle(MATERIAL_COLORS[block.kind]);
-      for (const [x, y, size] of ORE_CHIPS) g.fillRect(x, y, size, size);
+      for (const [x, y, size] of ORE_CHIPS) {
+        const outer = size + ORE_OUTLINE * 2;
+        g.fillStyle(COLORS.crack).fillRect(x - ORE_OUTLINE, y - ORE_OUTLINE, outer, outer);
+        g.fillStyle(MATERIAL_COLORS[block.kind]).fillRect(x, y, size, size);
+      }
     }
     const damage = 1 - block.hp / block.maxHp;
     g.lineStyle(5, COLORS.crack);

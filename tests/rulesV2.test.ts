@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { COMBAT, DEPTH_ZONES, RANKING, RULES_V2 } from '../src/config/balance';
+import { COMBAT, RANKING, RULES_V2 } from '../src/config/balance';
 import { createEnemy } from '../src/core/combat';
 import { createGear, createItem, wearGear } from '../src/core/gear';
 
@@ -20,10 +20,4 @@ it('게임은 아직 1~7장의 규칙으로 진행된다', () => {
 it('크리티컬 배율의 확률을 더하면 1이다', () => {
   const total = RULES_V2.critical.multipliers.reduce((sum, { chance }) => sum + chance, 0);
   expect(total).toBeCloseTo(1);
-});
-
-it('층의 경계가 채굴 구간과 같다', () => {
-  expect(RULES_V2.layers.map((layer) => layer.fromDepth)).toEqual(
-    DEPTH_ZONES.map((zone) => zone.fromDepth),
-  );
 });

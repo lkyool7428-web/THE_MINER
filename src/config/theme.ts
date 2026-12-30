@@ -1,4 +1,4 @@
-import type { GearTier, Material } from './balance';
+import type { GearTier, LayerId, Material } from './balance';
 
 // 화면 표시용 값(색, 위치, 연출 시간). 게임 규칙 수치는 balance.ts에 둔다.
 
@@ -52,6 +52,60 @@ export const COLORS = {
   diamondText: '#a8dcff',
   disabledText: '#b5a99e',
 } as const;
+
+export interface LayerPalette {
+  readonly rock: number;
+  /** 자갈, 마그마 줄기, 물결, 결정 면 */
+  readonly detail: number;
+  readonly edge: number;
+  /** 광산 바깥의 벽 */
+  readonly wall: number;
+  /** 파 내려온 빈 통로 */
+  readonly shaft: number;
+  /** 아래에서 올라오는 빛의 세기 (0~1) */
+  readonly glow: number;
+}
+
+/** 광석이 묻히지 않게 바위는 어둡게 두고 틈새와 무늬로 열기를 나타낸다 */
+export const LAYER_PALETTES: Readonly<Record<LayerId, LayerPalette>> = {
+  crust: {
+    rock: 0x6f4e37,
+    detail: 0x59402d,
+    edge: 0x3d2a1c,
+    wall: 0x3d2a1c,
+    shaft: 0x2b1d14,
+    glow: 0,
+  },
+  mantle: {
+    rock: 0x55302c,
+    detail: 0xb8432a,
+    edge: 0x2a1311,
+    wall: 0x2a1311,
+    shaft: 0x1f0d0b,
+    glow: 0.25,
+  },
+  outerCore: {
+    rock: 0x8a3114,
+    detail: 0xd9651f,
+    edge: 0x4a1408,
+    wall: 0x4a1408,
+    shaft: 0x340f07,
+    glow: 0.45,
+  },
+  innerCore: {
+    rock: 0x5e2436,
+    detail: 0x8f3b45,
+    edge: 0xffd9a0,
+    wall: 0x7a2a1c,
+    shaft: 0x3f1018,
+    glow: 0.6,
+  },
+};
+
+/** 층의 끝에서 다음 층의 색이 섞이는 최대 비율 */
+export const LAYER_BLEND = 0.45;
+
+export const GLOW = { color: 0xff7a1f, height: 260 } as const;
 
 export const MATERIAL_COLORS: Readonly<Record<Material, number>> = {
   stone: 0x9aa0a6,
@@ -113,6 +167,7 @@ export const NOTICE = { y: 132, rise: 8, ms: 1800 } as const;
 
 export const ENEMY = {
   scale: 0.8,
+  holeAlpha: 0.65,
   barY: 306,
   barWidth: 200,
   barHeight: 10,
