@@ -1,11 +1,25 @@
 import * as Phaser from 'phaser';
-import { MINE_VIEW, SCREEN } from '../config/balance';
-import { COLORS, GEAR_BAR, GEAR_COLORS, GLOW, HUD, MATERIAL_COLORS, WORLD } from '../config/theme';
-import type { Block } from '../core/mining';
-import type { RunState } from '../core/run';
+import { MINE_VIEW, RULES_V2, SCREEN } from '../config/balance';
+import {
+  BURST,
+  COLORS,
+  DAMAGE_TEXT,
+  GEAR_BAR,
+  GEAR_COLORS,
+  GLOW,
+  HUD,
+  MATERIAL_COLORS,
+  SHARDS,
+  WORLD,
+} from '../config/theme';
+import { isFever } from '../core/burst';
+import { isOre, isSpecial, type Block, type BlockKind } from '../core/mining';
+import type { MineResult, RunState } from '../core/run';
 import { addDiamond } from './diamond';
 import { FloatingText } from './FloatingText';
 import { ART_SIZE, drawRock, getPalette } from './layerArt';
+import { Shards } from './Shards';
+import { drawSpecial } from './specialArt';
 
 const CENTER_X = SCREEN.width / 2;
 const SIZE = WORLD.blockSize;
@@ -65,6 +79,13 @@ export class MineView {
   private readonly swordBlade: Phaser.GameObjects.Rectangle;
   private readonly pickaxeHead: Phaser.GameObjects.Rectangle;
   private readonly popup: FloatingText;
+  private readonly damageText: FloatingText;
+  private readonly shards: Shards;
+  private readonly feverTint: Phaser.GameObjects.Rectangle;
+  private readonly feverFrame: Phaser.GameObjects.Rectangle;
+  private fever = false;
+  /** TNT가 터진 깊이. 양옆 칸까지 빈 자리로 그린다 */
+  private blastDepth: number | null = null;
 
   constructor(private readonly scene: Phaser.Scene) {
     this.surface = scene.add.container(0, WORLD.groundY, [
@@ -92,6 +113,21 @@ export class MineView {
     // 빛이 광석의 색을 바꾸지 않게 가운데 줄을 빛보다 앞에 그린다
     const front = scene.add.container(0, 0, [...this.blocks, this.diamond]);
     back.setBelow(this.glow);
+    const mineHeight = GEAR_BAR.top - HUD.height;
+    this.feverTint = scene.add
+      .rectangle(0, HUD.height, SCREEN.width, mineHeight, COLORS.feverActive, BURST.tintAlpha)
+      .setOrigin(0)
+      .setVisible(false);
+    this.feverTint.setBelow(front);
+    this.feverFrame = scene.add
+      .rectangle(
+        CENTER_X,
+        HUD.height + mineHeight / 2,
+        SCREEN.width - BURST.frameWidth,
+        mineHeight - BURST.frameWidth,
+      )
+      .setStrokeStyle(BURST.frameWidth, COLORS.feverActive)
+      .setVisible(false);
     this.world = [back, front];
 
     this.pickaxeHead = scene.add.rectangle(1, -38, 34, 8, COLORS.pickHead);
@@ -125,10 +161,26 @@ export class MineView {
     this.hpFill = scene.add
       .rectangle(CENTER_X - barWidth / 2, barY, barWidth, WORLD.blockBarHeight, COLORS.hpFill)
       .setOrigin(0, 0.5);
+    this.shards = new Shards(scene);
+    this.damageText = new FloatingText(
+      scene,
+      WORLD.damageY,
+      WORLD.damageRise,
+      WORLD.damageMs,
+      WORLD.damageX,
+    );
     this.popup = new FloatingText(scene, WORLD.popupY, WORLD.popupRise, WORLD.popupMs, WORLD.popupX);
   }
 
+  /** 피버의 붉은 배경. 시간이 지나 꺼지는 순간을 놓치지 않게 매 프레임 부른다 */
+  updateFever(state: RunState): void {
+    this.fever = isFever(state) && !state.enemy;
+    this.feverTint.setVisible(this.fever);
+    this.feverFrame.setVisible(this.fever);
+  }
+
   update(state: RunState): void {
+    this.updateFever(state);
     this.surface.y = WORLD.groundY - state.depth * SIZE;
     this.surface.setVisible(this.surface.y > -SIZE);
     [state.block, ...state.upcoming].forEach((block, row) => {
@@ -155,7 +207,8 @@ export class MineView {
     this.hpFill.scaleX = state.block.hp / state.block.maxHp;
   }
 
-  playHit(): void {
+  /** 채굴 1타의 움직임, 피해 숫자, 파편. depth는 때리기 전의 깊이 */
+  playHit({ damage, critical, broken, fallen, special }: MineResult, depth: number): void {
     const { tweens } = this.scene;
     const [current] = this.blocks;
     if (current) {
@@ -164,21 +217,47 @@ export class MineView {
       tweens.add({ targets: current, y: WORLD.groundY, duration: WORLD.hitMs });
     }
     this.playSwing();
+
+    const size = DAMAGE_TEXT.criticalSizes[critical];
+    if (size) {
+      this.damageText.show(`${damage}!`, COLORS.criticalText, { size, ms: DAMAGE_TEXT.criticalMs });
+    } else {
+      this.damageText.show(`${damage}`, COLORS.text, { size: DAMAGE_TEXT.size });
+    }
+
+    const colors = this.getShardColors(broken?.kind ?? 'soil', depth, critical > 1);
+    const count = (broken ? 6 : 2) + (critical - 1) * 3 + (special?.kind === 'tnt' ? 24 : 0);
+    const shardSize = SHARDS.size + (critical - 1) * 1.5 + (special?.kind === 'tnt' ? 5 : 0);
+    this.shards.burst(CENTER_X, WORLD.groundY + SIZE / 3, count, shardSize, colors);
+
+    if (special?.kind === 'tnt') this.blastDepth = depth;
+    if (fallen > 0) this.playDescend(fallen);
   }
 
   playSwing(): void {
     this.scene.tweens.killTweensOf(this.hand);
     this.hand.angle = WORLD.swingAngle;
-    this.scene.tweens.add({ targets: this.hand, angle: 0, duration: WORLD.hitMs });
+    // 피버 중에는 같은 시간에 세 번 휘두른다
+    const speed = this.fever ? RULES_V2.fever.swingSpeedMultiplier : 1;
+    this.scene.tweens.add({
+      targets: this.hand,
+      angle: 0,
+      duration: WORLD.hitMs / speed,
+      repeat: speed - 1,
+    });
   }
 
-  /** 땅이 한 칸 위로 올라오는 움직임으로 내려가는 느낌을 준다 */
-  playDescend(): void {
+  /** 땅이 위로 올라오는 움직임으로 내려가는 느낌을 준다 */
+  private playDescend(rows: number): void {
     for (const container of this.world) {
       this.scene.tweens.killTweensOf(container);
-      container.y = SIZE;
+      container.y = SIZE * rows;
     }
-    this.scene.tweens.add({ targets: [...this.world], y: 0, duration: WORLD.scrollMs });
+    this.scene.tweens.add({
+      targets: [...this.world],
+      y: 0,
+      duration: WORLD.scrollMs + (rows - 1) * WORLD.fallMsPerRow,
+    });
   }
 
   showPopup(message: string, color: string): void {
@@ -188,13 +267,22 @@ export class MineView {
   /** 칸마다 그 깊이의 층으로 그려, 다가오는 층이 아래에서부터 보이게 한다 */
   private drawSurroundings(depth: number): void {
     const g = this.surroundings.clear();
-    for (let row = -ROWS_ABOVE; row <= MINE_VIEW.previewRows; row += 1) {
+    // 여러 칸을 떨어지는 동안에는 지나온 칸까지 보인다
+    const fallen = this.drawnDepth === null ? 1 : Math.max(1, depth - this.drawnDepth);
+    const blastRadius = Math.floor(RULES_V2.specialBlocks.tnt.blastSize / 2);
+    for (let row = -ROWS_ABOVE - fallen + 1; row <= MINE_VIEW.previewRows; row += 1) {
       const blockDepth = depth + row;
       if (blockDepth < 0) continue;
       const y = WORLD.groundY + row * SIZE;
       const { wall, shaft } = getPalette(blockDepth);
       g.fillStyle(wall).fillRect(0, y, SCREEN.width, SIZE);
       if (row < 0) g.fillStyle(shaft).fillRect(SHAFT_LEFT, y, SIZE, SIZE);
+      if (this.blastDepth !== null && Math.abs(blockDepth - this.blastDepth) <= blastRadius) {
+        if (row < 0) {
+          g.fillStyle(shaft).fillRect(MINE_LEFT, y, MINE_WIDTH, SIZE);
+          continue;
+        }
+      }
       // 양옆 칸은 재료가 없는 자리라 바탕만 그린다
       for (let column = 0; column < MINE_VIEW.columns; column += 1) {
         if (column === CENTER_COLUMN) continue;
@@ -208,7 +296,8 @@ export class MineView {
   private drawBlock(g: Phaser.GameObjects.Graphics, block: Block, depth: number): void {
     g.clear();
     drawRock(g, 0, 0, 1, depth, depth + CENTER_COLUMN);
-    if (block.kind !== 'soil' && block.kind !== 'diamond') {
+    if (isSpecial(block.kind)) drawSpecial(g, block.kind);
+    if (isOre(block.kind)) {
       for (const [x, y, size] of ORE_CHIPS) {
         const outer = size + ORE_OUTLINE * 2;
         g.fillStyle(COLORS.crack).fillRect(x - ORE_OUTLINE, y - ORE_OUTLINE, outer, outer);
@@ -220,6 +309,16 @@ export class MineView {
     for (const [x1, y1, x2, y2] of CRACKS.slice(0, Math.ceil(damage * CRACKS.length))) {
       g.lineBetween(x1, y1, x2, y2);
     }
+  }
+
+  private getShardColors(kind: BlockKind, depth: number, critical: boolean): readonly number[] {
+    if (critical) return [COLORS.lavaLight, MATERIAL_COLORS.gold];
+    if (isOre(kind)) return [MATERIAL_COLORS[kind], getPalette(depth).rock];
+    if (kind === 'diamond') return [COLORS.diamond, COLORS.diamondLight];
+    if (kind === 'water') return [COLORS.water, COLORS.waterLight];
+    if (kind === 'tnt' || kind === 'lava') return [COLORS.lava, COLORS.lavaLight, COLORS.tnt];
+    const { rock, detail } = getPalette(depth);
+    return [rock, detail];
   }
 
   private drawMiner(): Phaser.GameObjects.Graphics {

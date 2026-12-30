@@ -1,6 +1,6 @@
 import * as Phaser from 'phaser';
 import { SCREEN } from '../config/balance';
-import { COLORS, ENEMY, WORLD } from '../config/theme';
+import { COLORS, DAMAGE_TEXT, ENEMY, WORLD } from '../config/theme';
 import { isAttackWarning, type Enemy, type EnemyKind } from '../core/combat';
 import { FloatingText } from './FloatingText';
 import { ENEMY_NAMES } from './labels';
@@ -80,8 +80,13 @@ export class EnemyView {
     );
   }
 
-  playHurt(damage: number): void {
-    this.damageText.show(`-${damage}`);
+  playHurt(damage: number, critical: number): void {
+    const size = DAMAGE_TEXT.criticalSizes[critical];
+    if (size) {
+      this.damageText.show(`${damage}!`, COLORS.criticalText, { size, ms: DAMAGE_TEXT.criticalMs });
+    } else {
+      this.damageText.show(`-${damage}`);
+    }
     this.moveBody(ENEMY.hurtOffset, ENEMY.hurtMs);
   }
 

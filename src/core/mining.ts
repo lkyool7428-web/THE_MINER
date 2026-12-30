@@ -6,6 +6,7 @@ import {
   MINE_VIEW,
   PICKAXES,
   REQUIRED_PICKAXE,
+  RULES_V2,
   type DepthZone,
   type GearTier,
   type Material,
@@ -13,7 +14,8 @@ import {
 import { createGear, wearGear, type Gear, type Materials, type WearResult } from './gear';
 import type { Rng } from './rng';
 
-export type BlockKind = 'soil' | 'diamond' | Material;
+export type SpecialKind = 'tnt' | 'water' | 'lava';
+export type BlockKind = 'soil' | 'diamond' | SpecialKind | Material;
 
 export interface Block {
   readonly kind: BlockKind;
@@ -41,9 +43,26 @@ export interface HitResult {
   /** 이번 타격으로 깨진 블록. 아직 안 깨졌으면 null */
   readonly broken: BrokenBlock | null;
   readonly pickaxeWear: WearResult;
+  readonly damage: number;
+}
+
+export interface HitOptions {
+  /** 크리티컬과 피버를 곱한 피해 배율 */
+  readonly multiplier?: number;
+  /** 남은 체력과 상관없이 깨뜨린다 (연쇄 파쇄) */
+  readonly shatter?: boolean;
 }
 
 const ORE_ORDER: readonly Material[] = ['stone', 'silver', 'gold'];
+const SPECIAL_ORDER: readonly SpecialKind[] = ['tnt', 'water', 'lava'];
+
+export function isOre(kind: BlockKind): kind is Material {
+  return ORE_ORDER.some((ore) => ore === kind);
+}
+
+export function isSpecial(kind: BlockKind): kind is SpecialKind {
+  return SPECIAL_ORDER.some((special) => special === kind);
+}
 
 export function getZone(depth: number): DepthZone {
   let current = DEPTH_ZONES[0];
@@ -67,7 +86,20 @@ export function rollBlockKind(depth: number, rng: Rng): BlockKind {
     threshold += oreChance[ore];
     if (roll < threshold) return ore;
   }
-  return 'soil';
+  return rollSpecial(depth, rng) ?? 'soil';
+}
+
+/** 일반 흙이 나올 자리에 대신 나올 특수 블록. 없으면 null */
+function rollSpecial(depth: number, rng: Rng): SpecialKind | null {
+  const roll = rng();
+  let threshold = 0;
+  for (const kind of SPECIAL_ORDER) {
+    const { fromDepth, chance } = RULES_V2.specialBlocks[kind];
+    if (depth < fromDepth) continue;
+    threshold += chance;
+    if (roll < threshold) return kind;
+  }
+  return null;
 }
 
 export function canCollect(pickaxe: GearTier, material: Material): boolean {
@@ -98,23 +130,42 @@ export function createMiningState(rng: Rng, depth = 0): MiningState {
 }
 
 /** 바로 아래 블록을 1회 때린다. 부서지면 1m 내려가고 다음 블록이 나온다 */
-export function hitBlock(state: MiningState, rng: Rng): HitResult {
+export function hitBlock(
+  state: MiningState,
+  rng: Rng,
+  { multiplier = 1, shatter = false }: HitOptions = {},
+): HitResult {
   const { block } = state;
   // 이번 타격으로 곡괭이가 부서져도 힘과 재료 획득은 때린 순간의 등급을 따른다
   const { tier } = state.gear.pickaxe;
   const pickaxeWear = wearGear(state.gear, 'pickaxe');
 
-  block.hp = Math.max(0, block.hp - PICKAXES[tier].power);
-  if (block.hp > 0) return { broken: null, pickaxeWear };
+  const damage = PICKAXES[tier].power * multiplier;
+  block.hp = shatter ? 0 : Math.max(0, block.hp - damage);
+  if (block.hp > 0) return { broken: null, pickaxeWear, damage };
 
-  const { kind } = block;
-  let gained = 0;
-  if (kind !== 'soil' && kind !== 'diamond' && canCollect(tier, kind)) {
-    gained = MATERIALS_PER_ORE;
-    state.materials[kind] += gained;
-  }
+  const gained = collect(state, block.kind, tier, MATERIALS_PER_ORE);
+  descend(state, rng);
+  return { broken: { kind: block.kind, gained }, pickaxeWear, damage };
+}
+
+/** 연쇄 파쇄나 낙하로 블록 하나를 지나친다. 광석은 적게 얻고 특수 블록은 발동하지 않는다 */
+export function passBlock(state: MiningState, tier: GearTier, rng: Rng): BrokenBlock {
+  const { kind } = state.block;
+  const gained = collect(state, kind, tier, RULES_V2.materialsPerPassedOre);
+  descend(state, rng);
+  return { kind, gained };
+}
+
+/** 곡괭이 등급이 되면 재료를 얻고, 얻은 개수를 돌려준다 */
+function collect(state: MiningState, kind: BlockKind, tier: GearTier, amount: number): number {
+  if (!isOre(kind) || !canCollect(tier, kind)) return 0;
+  state.materials[kind] += amount;
+  return amount;
+}
+
+function descend(state: MiningState, rng: Rng): void {
   state.depth += 1;
   state.upcoming.push(createBlock(state.depth + state.upcoming.length, rng));
   state.block = state.upcoming.shift() ?? createBlock(state.depth, rng);
-  return { broken: { kind, gained }, pickaxeWear };
 }

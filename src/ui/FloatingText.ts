@@ -19,15 +19,19 @@ export class FloatingText {
     this.text = addText(scene, x, y, '', FONT_SIZE).setStroke('#1b1410', 5);
   }
 
-  show(message: string, color: string = COLORS.text): void {
+  show(
+    message: string,
+    color: string = COLORS.text,
+    { size = FONT_SIZE, ms = this.durationMs }: { size?: number; ms?: number } = {},
+  ): void {
     this.scene.tweens.killTweensOf(this.text);
-    this.text.setText(message).setColor(color).setAlpha(1).setY(this.y);
+    this.text.setFontSize(size).setText(message).setColor(color).setAlpha(1).setY(this.y);
     this.scene.tweens.add({
       targets: this.text,
       y: this.y - this.rise,
       alpha: 0,
       ease: 'Quad.easeIn',
-      duration: this.durationMs,
+      duration: ms,
     });
   }
 }

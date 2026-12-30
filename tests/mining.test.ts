@@ -51,7 +51,9 @@ describe('광석 확률', () => {
   ])('%im에서 기획서의 비율대로 나온다', (depth, stone, silver, gold) => {
     const rng = createRng(1234);
     const rolls = 100_000;
-    const counts: Record<BlockKind, number> = { soil: 0, diamond: 0, stone: 0, silver: 0, gold: 0 };
+    const counts: Record<BlockKind, number> = {
+      soil: 0, diamond: 0, tnt: 0, water: 0, lava: 0, stone: 0, silver: 0, gold: 0,
+    };
     for (let i = 0; i < rolls; i += 1) counts[rollBlockKind(depth, rng)] += 1;
 
     expect(counts.stone / rolls).toBeCloseTo(stone, 2);

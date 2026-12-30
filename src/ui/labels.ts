@@ -28,6 +28,13 @@ export const ENEMY_NAMES: Readonly<Record<EnemyKind, string>> = {
   dragon: '용',
 };
 
+/** 얻은 재료를 "돌 +3 은 +1"처럼 잇는다. 없으면 빈 글자 */
+export function formatGained(gained: Readonly<Record<Material, number>>): string {
+  return MATERIALS.filter((material) => gained[material] > 0)
+    .map((material) => `${MATERIAL_NAMES[material]} +${gained[material]}`)
+    .join(' ');
+}
+
 export function formatDepth(depth: number): string {
   return `${depth.toLocaleString('ko-KR')}m`;
 }

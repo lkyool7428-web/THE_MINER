@@ -4,10 +4,11 @@ import { createEnemy } from '../src/core/combat';
 import { createGear, createItem, wearGear } from '../src/core/gear';
 
 it('아직 구현하지 않은 8장 규칙은 모두 꺼져 있다', () => {
-  expect(Object.values(RULES_V2.enabled).every((enabled) => enabled === false)).toBe(true);
+  const enabled = Object.entries(RULES_V2.enabled).flatMap(([rule, on]) => (on ? [rule] : []));
+  expect(enabled).toEqual(['critical', 'fever', 'chainBreak', 'specialBlocks']);
 });
 
-it('게임은 아직 1~7장의 규칙으로 진행된다', () => {
+it('빌런, 내구도, 서버 검증은 아직 1~7장의 규칙을 따른다', () => {
   expect(createEnemy('centipede', 100)).toMatchObject({ maxHp: 90, attack: 10.2 });
   expect(COMBAT.enemyAttackIntervalMs).toBe(2000);
   expect(RANKING.maxMetersPerSecond).toBe(8);

@@ -4,6 +4,8 @@ import { createRun, isOver, tap, tick, type RunSetup, type RunState } from '../s
 
 const GOLD: RunSetup['gear'] = { pickaxe: 'gold', sword: 'gold', armor: 'gold' };
 const rng = createRng(42);
+/** 크리티컬이 터지지 않는 난수. 타격 횟수를 정확히 셀 때 쓴다 */
+const noCritical = () => 0.99;
 
 /** 적이 공격할 틈 없이 빠르게 눌러 조건이 될 때까지 진행한다 */
 function tapUntil(run: RunState, done: () => boolean): void {
@@ -22,7 +24,7 @@ describe('전투', () => {
   it('전투 중에는 땅 대신 적을 때리고, 칼만 닳는다', () => {
     const run = createRun(rng, { depth: 100, gear: { pickaxe: 'stone', sword: 'stone' } });
     const blockHp = run.block.hp;
-    const result = tap(run, rng);
+    const result = tap(run, noCritical);
     expect(result).toMatchObject({ type: 'attack', damage: 5, defeated: null });
     expect(run.enemy?.hp).toBe(85);
     expect(run.block.hp).toBe(blockHp);
@@ -71,7 +73,7 @@ describe('용과 다이아몬드', () => {
     expect(run.enemy?.kind).toBe('dragon');
     tapUntil(run, () => run.enemy === null);
     expect(run.block.kind).not.toBe('diamond');
-    tapUntil(run, () => run.depth === 501);
+    tapUntil(run, () => run.depth >= 501);
   });
 
   it('1,000m의 용을 이겨야 다이아몬드 블록이 나온다', () => {
@@ -81,11 +83,11 @@ describe('용과 다이아몬드', () => {
 
     // 용이 살아 있는 동안에는 다이아몬드가 없고 땅도 파이지 않는다
     for (let i = 0; i < 39; i += 1) {
-      tap(run, rng);
+      tap(run, noCritical);
       expect(run.enemy).not.toBeNull();
       expect(run.block.kind).not.toBe('diamond');
     }
-    tap(run, rng);
+    tap(run, noCritical);
     expect(run.enemy).toBeNull();
     expect(run.block).toEqual({ kind: 'diamond', hp: 300, maxHp: 300 });
     expect(run.hasDiamond).toBe(false);
@@ -95,12 +97,16 @@ describe('용과 다이아몬드', () => {
   it('나무 곡괭이로도 다이아몬드를 캐고, 그 뒤로 계속 내려간다', () => {
     const run = createRun(rng, { depth: 1000, gear: { sword: 'gold' } });
     tapUntil(run, () => run.enemy === null);
-    for (let i = 0; i < 299; i += 1) tap(run, rng);
-    expect(run.hasDiamond).toBe(false);
-    tap(run, rng);
+    while (run.block.hp > 1) {
+      tap(run, noCritical);
+      // 피버가 꺼져 1씩 깎이도록 시간을 흘려보낸다
+      tick(run, 5000);
+      expect(run.hasDiamond).toBe(false);
+    }
+    tap(run, noCritical);
     expect(run.hasDiamond).toBe(true);
     expect(run.depth).toBe(1001);
-    tapUntil(run, () => run.depth === 1300);
+    tapUntil(run, () => run.depth >= 1300);
     expect(run.block.kind).not.toBe('diamond');
   });
 });

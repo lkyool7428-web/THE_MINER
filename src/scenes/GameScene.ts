@@ -1,8 +1,8 @@
 import * as Phaser from 'phaser';
-import { MAX_FRAME_MS, REQUIRED_PICKAXE, type Material } from '../config/balance';
-import { COLORS, NOTICE, RESULT, SHAKE } from '../config/theme';
+import { MAX_FRAME_MS, REQUIRED_PICKAXE, RULES_V2, type Material } from '../config/balance';
+import { COLORS, NOTICE, RESULT, RENDER_SCALE, SHAKE } from '../config/theme';
 import { craft, type GearSlot, type WearResult } from '../core/gear';
-import type { BrokenBlock, HitResult } from '../core/mining';
+import { isOre } from '../core/mining';
 import { createRng, type Rng } from '../core/rng';
 import {
   createRun,
@@ -10,18 +10,21 @@ import {
   tap,
   tick,
   type EnemyAttack,
+  type MineResult,
   type RunSetup,
   type RunState,
   type TapResult,
 } from '../core/run';
 import { isNewSpacePress, isSpaceKey } from '../core/spaceKey';
 import { TapLimiter } from '../core/tapLimiter';
+import { BurstBar } from '../ui/BurstBar';
 import { CraftWindow } from '../ui/CraftWindow';
+import { addDevPanel } from '../ui/DevPanel';
 import { EnemyView } from '../ui/EnemyView';
 import { FloatingText } from '../ui/FloatingText';
 import { GearBar } from '../ui/GearBar';
 import { Hud } from '../ui/Hud';
-import { ENEMY_NAMES, getGearName, MATERIAL_NAMES, SLOT_NAMES } from '../ui/labels';
+import { ENEMY_NAMES, formatGained, getGearName, SLOT_NAMES } from '../ui/labels';
 import { MineView } from '../ui/MineView';
 import { setupCamera } from '../ui/view';
 import { createRunId } from '../services/ranking';
@@ -36,6 +39,7 @@ export class GameScene extends Phaser.Scene {
   private mine!: MineView;
   private enemyView!: EnemyView;
   private hud!: Hud;
+  private burstBar!: BurstBar;
   private gearBar!: GearBar;
   private craftWindow!: CraftWindow;
   private notice!: FloatingText;
@@ -56,9 +60,12 @@ export class GameScene extends Phaser.Scene {
     this.mine = new MineView(this);
     this.enemyView = new EnemyView(this);
     this.hud = new Hud(this);
+    this.burstBar = new BurstBar(this);
     this.gearBar = new GearBar(this, () => {
       if (!isOver(this.run)) this.craftWindow.open(this.run);
     });
+    // 테스트 설정으로 시작한 판은 랭킹과 최고 기록에 남지 않는다
+    if (import.meta.env.DEV && this.setup) addDevPanel(this, this.run, () => this.hit());
     this.notice = new FloatingText(this, NOTICE.y, NOTICE.rise, NOTICE.ms);
     this.craftWindow = new CraftWindow(this, (slot, tier) => this.craftGear(slot, tier));
     this.refresh();
@@ -99,6 +106,8 @@ export class GameScene extends Phaser.Scene {
       if (isOver(this.run)) this.finish();
     } else {
       this.enemyView.update(this.run.enemy);
+      this.mine.updateFever(this.run);
+      this.burstBar.update(this.run);
     }
   }
 
@@ -106,29 +115,64 @@ export class GameScene extends Phaser.Scene {
   private handleTap(): void {
     // 제작 창이 열려 있는 동안 게임은 일시정지된다
     if (this.craftWindow.isOpen) return;
-    if (!this.limiter.tryAccept(performance.now())) return;
-    const result = tap(this.run, this.rng);
-    if (!result) return;
-    if (result.type === 'mine') this.showMining(result.hit);
-    else this.showPlayerAttack(result);
-    this.refresh();
+    if (this.limiter.tryAccept(performance.now())) this.hit();
   }
 
-  private showMining({ broken, pickaxeWear }: HitResult): void {
-    this.mine.playHit();
-    if (broken) {
-      this.mine.playDescend();
-      this.showGain(broken);
-    }
-    this.showWear('pickaxe', pickaxeWear);
+  private hit(): void {
+    const { depth } = this.run;
+    const result = tap(this.run, this.rng);
+    if (!result) return;
+    if (result.type === 'mine') this.showMining(result.hit, depth);
+    else this.showPlayerAttack(result);
+    this.refresh();
+    // 용암에 쓰러질 수 있다
+    if (isOver(this.run)) this.finish();
+  }
+
+  private showMining(hit: MineResult, depth: number): void {
+    this.mine.playHit(hit, depth);
+    if (hit.critical > 1) this.shake('critical');
+    this.showWear('pickaxe', hit.pickaxeWear);
+    this.showGain(hit);
+    this.showBurst(hit);
+    // 함께 일어난 일 가운데 가장 급한 소식이 남게 마지막에 알린다
     if (this.run.enemy) {
       this.notice.show(`${ENEMY_NAMES[this.run.enemy.kind]} 등장!`, COLORS.dangerText);
     }
   }
 
+  private showBurst({ feverStarted, chainBlocks, special, fallen }: MineResult): void {
+    if (feverStarted) {
+      const { damageMultiplier } = RULES_V2.fever;
+      this.notice.show(`피버 타임! 채굴 피해 ${damageMultiplier}배`, COLORS.feverText);
+    }
+    if (chainBlocks > 0) {
+      this.notice.show(`연쇄 파쇄! ${fallen}칸`, COLORS.warnText);
+      this.shake('chain');
+    }
+    if (special?.kind === 'tnt') {
+      this.notice.show(`TNT 폭발! ${fallen}m 낙하`, COLORS.warnText);
+      this.shake('tnt');
+    } else if (special?.kind === 'water') {
+      const effect = special.healed > 0 ? `체력 +${special.healed}` : '체력이 이미 가득해요';
+      this.notice.show(`수맥 발견! ${effect}`, COLORS.healText);
+    } else if (special?.kind === 'lava') {
+      this.showWear('armor', special.armorWear);
+      this.notice.show(`용암! 체력 -${special.damage}, ${fallen}m 낙하`, COLORS.dangerText);
+      this.shake('lava');
+    }
+  }
+
+  private shake(kind: keyof typeof SHAKE): void {
+    const { ms, intensity } = SHAKE[kind];
+    // Phaser는 흔들림에 카메라 확대 배율을 두 번 곱하므로 미리 나눠 둔다
+    this.cameras.main.shake(ms, intensity / RENDER_SCALE ** 2, true);
+  }
+
   private showPlayerAttack(result: Extract<TapResult, { type: 'attack' }>): void {
     this.mine.playSwing();
-    this.enemyView.playHurt(result.damage);
+    this.enemyView.playHurt(result.damage, result.critical);
+    if (result.critical > 1) this.shake('critical');
     this.showWear('sword', result.swordWear);
     if (result.defeated) {
       const { kind, healed } = result.defeated;
@@ -140,7 +184,7 @@ export class GameScene extends Phaser.Scene {
   private showEnemyAttack({ damage, armorWear }: EnemyAttack): void {
     this.enemyView.playAttack();
     this.mine.showPopup(`-${damage}`, COLORS.dangerText);
-    this.cameras.main.shake(SHAKE.ms, SHAKE.intensity);
+    this.shake('enemy');
     this.showWear('armor', armorWear);
   }
 
@@ -173,13 +217,16 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  private showGain({ kind, gained }: BrokenBlock): void {
-    if (kind === 'soil') return;
+  private showGain({ broken, gained }: MineResult): void {
+    if (!broken) return;
+    const { kind } = broken;
     if (kind === 'diamond') {
       this.notice.show('파란 다이아몬드 획득! 이제 무한 모드예요', COLORS.diamondText);
-    } else if (gained > 0) {
-      this.mine.showPopup(`${MATERIAL_NAMES[kind]} +${gained}`, COLORS.text);
-    } else {
+    }
+    const message = formatGained(gained);
+    if (message) {
+      this.mine.showPopup(message, COLORS.text);
+    } else if (isOre(kind)) {
       const needed = getGearName('pickaxe', REQUIRED_PICKAXE[kind]);
       this.mine.showPopup(`${needed}가 필요해요`, COLORS.warnText);
     }
@@ -189,6 +236,7 @@ export class GameScene extends Phaser.Scene {
     this.mine.update(this.run);
     this.enemyView.update(this.run.enemy);
     this.hud.update(this.run);
+    this.burstBar.update(this.run);
     this.gearBar.update(this.run.gear);
   }
 }

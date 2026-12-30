@@ -167,10 +167,10 @@ export const RULES_V2 = {
   version: 2,
 
   enabled: {
-    critical: false,
-    fever: false,
-    chainBreak: false,
-    specialBlocks: false,
+    critical: true,
+    fever: true,
+    chainBreak: true,
+    specialBlocks: true,
     tierPenalty: false,
     overdrive: false,
     repair: false,

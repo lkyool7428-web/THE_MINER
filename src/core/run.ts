@@ -1,4 +1,13 @@
-import { CENTIPEDE, COMBAT, DIAMOND, type GearTier } from '../config/balance';
+import { CENTIPEDE, COMBAT, DIAMOND, RULES_V2, type GearTier } from '../config/balance';
+import {
+  countMiningHit,
+  createBurstState,
+  getChainBlocks,
+  getFeverMultiplier,
+  rollCritical,
+  tickBurst,
+  type BurstState,
+} from './burst';
 import {
   createEnemy,
   getDamageTaken,
@@ -9,18 +18,21 @@ import {
   type Enemy,
   type EnemyKind,
 } from './combat';
-import { createItem, wearGear, type GearSlot, type WearResult } from './gear';
+import { createItem, wearGear, type GearSlot, type Materials, type WearResult } from './gear';
 import {
   createDiamondBlock,
   createMiningState,
   hitBlock,
+  isSpecial,
+  passBlock,
   type HitResult,
   type MiningState,
+  type SpecialKind,
 } from './mining';
 import type { Rng } from './rng';
 
 /** 한 판의 전체 상태 */
-export interface RunState extends MiningState {
+export interface RunState extends MiningState, BurstState {
   hp: number;
   /** 제작 창이 열린 시간을 뺀 실제 진행 시간 */
   playMs: number;
@@ -36,11 +48,31 @@ export interface RunSetup {
   readonly gear: Readonly<Partial<Record<GearSlot, GearTier>>>;
 }
 
+/** 직접 깬 특수 블록의 효과 */
+export type SpecialEffect =
+  | { readonly kind: 'tnt' }
+  | { readonly kind: 'water'; readonly healed: number }
+  | { readonly kind: 'lava'; readonly damage: number; readonly armorWear: WearResult };
+
+export interface MineResult extends HitResult {
+  /** 크리티컬 배율. 터지지 않았으면 1 */
+  readonly critical: number;
+  readonly feverStarted: boolean;
+  /** 연쇄 파쇄로 깨질 칸 수. 연쇄 파쇄가 아니면 0 */
+  readonly chainBlocks: number;
+  readonly special: SpecialEffect | null;
+  /** 이번 타격으로 실제로 내려간 거리(m) */
+  readonly fallen: number;
+  /** 직접 깬 블록과 지나친 블록에서 얻은 재료의 합 */
+  readonly gained: Readonly<Materials>;
+}
+
 export type TapResult =
-  | { readonly type: 'mine'; readonly hit: HitResult }
+  | { readonly type: 'mine'; readonly hit: MineResult }
   | {
       readonly type: 'attack';
       readonly damage: number;
+      readonly critical: number;
       readonly swordWear: WearResult;
       readonly defeated: { readonly kind: EnemyKind; readonly healed: number } | null;
     };
@@ -54,6 +86,7 @@ export function createRun(rng: Rng, setup?: RunSetup): RunState {
   const depth = setup?.depth ?? 0;
   const run: RunState = {
     ...createMiningState(rng, depth),
+    ...createBurstState(),
     hp: COMBAT.playerMaxHp,
     playMs: 0,
     enemy: null,
@@ -75,14 +108,73 @@ export function isOver(run: RunState): boolean {
 /** 입력 1회. 적이 있으면 칼로 공격하고, 없으면 땅을 판다. 판이 끝났으면 null */
 export function tap(run: RunState, rng: Rng): TapResult | null {
   if (isOver(run)) return null;
-  if (run.enemy) return attackEnemy(run, run.enemy);
+  if (run.enemy) return attackEnemy(run, run.enemy, rng);
+  return { type: 'mine', hit: mine(run, rng) };
+}
 
-  const hit = hitBlock(run, rng);
+function mine(run: RunState, rng: Rng): MineResult {
+  const startDepth = run.depth;
+  const before = { ...run.materials };
+  const { tier } = run.gear.pickaxe;
+  const critical = rollCritical(rng);
+  // 피버를 켠 타격은 다음 타격부터 세진다
+  const multiplier = critical * getFeverMultiplier(run);
+  const feverStarted = countMiningHit(run);
+  // 다이아몬드 블록은 연쇄 파쇄로 깨지지 않는다
+  const chainBlocks = run.block.kind === 'diamond' ? 0 : getChainBlocks(run.combo);
+
+  const hit = hitBlock(run, rng, { multiplier, shatter: chainBlocks > 0 });
+  let special: SpecialEffect | null = null;
   if (hit.broken) {
-    if (hit.broken.kind === 'diamond') run.hasDiamond = true;
+    const { kind } = hit.broken;
+    if (kind === 'diamond') run.hasDiamond = true;
+    meetEnemy(run, rng);
+    if (isSpecial(kind)) special = applySpecial(run, kind);
+    // 연쇄 파쇄와 특수 블록이 겹치면 더 긴 쪽만큼 내려간다
+    const distance = Math.max(chainBlocks, isSpecial(kind) ? getFallMeters(kind) : 0);
+    fall(run, startDepth + distance, tier, rng);
+  }
+  const gained: Materials = {
+    stone: run.materials.stone - before.stone,
+    silver: run.materials.silver - before.silver,
+    gold: run.materials.gold - before.gold,
+  };
+  const fallen = run.depth - startDepth;
+  return { ...hit, critical, feverStarted, chainBlocks, special, fallen, gained };
+}
+
+function getFallMeters(kind: SpecialKind): number {
+  return kind === 'water' ? 0 : RULES_V2.specialBlocks[kind].fallMeters;
+}
+
+function applySpecial(run: RunState, kind: SpecialKind): SpecialEffect {
+  if (kind === 'tnt') return { kind };
+  if (kind === 'water') {
+    return { kind, healed: heal(run, RULES_V2.specialBlocks.water.heal) };
+  }
+  const damage = getDamageTaken(RULES_V2.specialBlocks.lava.damage, run.gear.armor.tier);
+  run.hp = Math.max(0, run.hp - damage);
+  return { kind, damage, armorWear: wearGear(run.gear, 'armor') };
+}
+
+/** 한 칸씩 내려가며 목표 깊이까지 간다. 빌런을 만나거나 다이아몬드 블록이 있으면 멈춘다 */
+function fall(run: RunState, targetDepth: number, tier: GearTier, rng: Rng): void {
+  while (
+    run.depth < targetDepth &&
+    !run.enemy &&
+    run.block.kind !== 'diamond' &&
+    !isOver(run)
+  ) {
+    passBlock(run, tier, rng);
     meetEnemy(run, rng);
   }
-  return { type: 'mine', hit };
+}
+
+/** 체력을 회복하고 실제로 늘어난 양을 돌려준다 */
+function heal(run: RunState, amount: number): number {
+  const before = run.hp;
+  run.hp = Math.min(COMBAT.playerMaxHp, run.hp + amount);
+  return run.hp - before;
 }
 
 /** 시간을 흘려보내고, 그동안 적이 한 공격을 돌려준다 */
@@ -91,7 +183,11 @@ export function tick(run: RunState, elapsedMs: number): EnemyAttack[] {
   const { enemy } = run;
   if (isOver(run)) return attacks;
   run.playMs += elapsedMs;
-  if (!enemy) return attacks;
+  if (!enemy) {
+    // 전투 중에는 피버와 콤보의 시간이 멈춘다
+    tickBurst(run, elapsedMs);
+    return attacks;
+  }
 
   enemy.nextAttackMs -= elapsedMs;
   while (enemy.nextAttackMs <= 0 && !isOver(run)) {
@@ -113,21 +209,22 @@ function meetEnemy(run: RunState, rng: Rng): void {
   }
 }
 
-function attackEnemy(run: RunState, enemy: Enemy): TapResult {
-  const damage = getSwordAttack(run.gear.sword.tier);
+function attackEnemy(run: RunState, enemy: Enemy, rng: Rng): TapResult {
+  const critical = rollCritical(rng);
+  const damage = getSwordAttack(run.gear.sword.tier) * critical;
   const swordWear = wearGear(run.gear, 'sword');
   enemy.hp = Math.max(0, enemy.hp - damage);
-  if (enemy.hp > 0) return { type: 'attack', damage, swordWear, defeated: null };
+  if (enemy.hp > 0) return { type: 'attack', damage, critical, swordWear, defeated: null };
 
-  const hpBefore = run.hp;
-  run.hp = Math.min(COMBAT.playerMaxHp, run.hp + getHealOnKill(enemy.kind));
+  const healed = heal(run, getHealOnKill(enemy.kind));
   run.enemy = null;
   // 1,000m의 용을 이겨야 다이아몬드 블록이 나온다
   if (run.depth === DIAMOND.depth) run.block = createDiamondBlock();
   return {
     type: 'attack',
     damage,
+    critical,
     swordWear,
-    defeated: { kind: enemy.kind, healed: run.hp - hpBefore },
+    defeated: { kind: enemy.kind, healed },
   };
 }

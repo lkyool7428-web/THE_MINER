@@ -27,6 +27,14 @@ export const COLORS = {
   dim: 0x000000,
   hpLow: 0xff5a4f,
   playerHp: 0xc93a3a,
+  fever: 0xe8702a,
+  feverActive: 0xff2e4d,
+  tnt: 0xe03131,
+  tntBand: 0xfff3bf,
+  water: 0x4dabf7,
+  waterLight: 0xd0ebff,
+  lava: 0xff6b00,
+  lavaLight: 0xffe066,
   diamond: 0x3fa9ff,
   diamondLight: 0xa8dcff,
   skin: 0xf2c9a1,
@@ -49,6 +57,8 @@ export const COLORS = {
   warnText: '#ffd166',
   dangerText: '#ff8a80',
   healText: '#80ed99',
+  criticalText: '#ffd43b',
+  feverText: '#ff9f43',
   diamondText: '#a8dcff',
   disabledText: '#b5a99e',
 } as const;
@@ -120,9 +130,9 @@ export const GEAR_COLORS: Readonly<Record<GearTier, number>> = {
 
 export const HUD = {
   height: 110,
-  depthY: 24,
-  materialY: 60,
-  hpBar: { y: 91, width: 320, height: 22 },
+  depthY: 21,
+  materialY: 52,
+  hpBar: { y: 76, width: 320, height: 18 },
   diamondGap: 24,
   diamondScale: 0.24,
   materialGap: 100,
@@ -144,6 +154,12 @@ export const WORLD = {
   hitMs: 70,
   hitOffset: 5,
   swingAngle: 55,
+  /** 한 번에 여러 칸 내려갈 때 한 칸마다 더해지는 시간 */
+  fallMsPerRow: 45,
+  damageX: 246,
+  damageY: 236,
+  damageRise: 26,
+  damageMs: 420,
   popupMs: 800,
   popupRise: 28,
   popupX: 270,
@@ -186,7 +202,30 @@ export const ENEMY = {
   lungeMs: 220,
 } as const;
 
-export const SHAKE = { ms: 140, intensity: 0.008 } as const;
+/** intensity는 화면 크기에 대한 비율. 크리티컬 < 연쇄 파쇄 < 용암 < TNT 순으로 세다 */
+export const SHAKE = {
+  enemy: { ms: 140, intensity: 0.008 },
+  critical: { ms: 90, intensity: 0.004 },
+  chain: { ms: 160, intensity: 0.008 },
+  lava: { ms: 200, intensity: 0.011 },
+  tnt: { ms: 340, intensity: 0.02 },
+} as const;
+
+export const DAMAGE_TEXT = {
+  size: 15,
+  /** 크리티컬 배율에 따른 글자 크기 */
+  criticalSizes: { 2: 30, 3: 38, 4: 47, 5: 58 } as Readonly<Record<number, number>>,
+  criticalMs: 750,
+} as const;
+
+export const SHARDS = { poolSize: 60, size: 6, distance: 52, ms: 420 } as const;
+
+export const BURST = {
+  bar: { y: 97, width: 320, height: 14 },
+  combo: { x: 62, y: 148, showFrom: 2 },
+  tintAlpha: 0.42,
+  frameWidth: 5,
+} as const;
 
 export const RESULT = {
   /** 쓰러진 뒤 결과 화면이 열리기까지 */
