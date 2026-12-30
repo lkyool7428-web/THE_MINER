@@ -15,6 +15,7 @@ it('아직 구현하지 않은 8장 규칙은 모두 꺼져 있다', () => {
     'breakPenalty',
     'strongEnemies',
     'gearLook',
+    'layerNamesAndMusic',
   ]);
 });
 

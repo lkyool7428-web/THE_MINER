@@ -1,14 +1,16 @@
 import type * as Phaser from 'phaser';
 import { LAYERS, SCREEN, type GearTier, type LayerId, type Material } from '../../config/balance';
-import { ENEMY, GEAR_BAR, HUD, MINER, RENDER_SCALE, WORLD } from '../../config/theme';
+import { ENEMY, GEAR_BAR, HUD, MINER, RENDER_SCALE, ROCK_LIGHT, WORLD } from '../../config/theme';
 import type { SpecialKind } from '../../core/mining';
 import {
   CRACK_STAGES,
+  hasRockLight,
   paintCracks,
   paintDiamond,
   paintOreIcon,
   paintOverlay,
   paintRock,
+  paintRockLights,
   ROCK_VARIANTS,
 } from './blockArt';
 import { ENEMY_ART, paintEnemyPart, type EnemyPart } from './enemyArt';
@@ -35,6 +37,8 @@ export type ArmorPart = 'body' | 'near' | 'far';
 /** 그림의 이름. 그림은 시작할 때 한 번만 그려 두고 모든 화면이 함께 쓴다 */
 export const TEXTURE = {
   rock: (layer: LayerId, variant: number) => `rock-${layer}-${variant}`,
+  rockLight: (layer: LayerId, variant: number, frame: number) =>
+    `rock-light-${layer}-${variant}-${frame}`,
   overlay: (kind: Material | SpecialKind) => `overlay-${kind}`,
   crack: (stage: number) => `crack-${stage}`,
   oreIcon: (kind: Material) => `icon-${kind}`,
@@ -63,8 +67,8 @@ export function createArtTasks(textures: Phaser.Textures.TextureManager): (() =>
       if (!textures.exists(key)) textures.addCanvas(key, paint());
     });
   };
-  /** 균열 단계마다 하나씩 있는 그림 */
-  const addWorn = (keyOf: (wear: number) => string, paint: () => readonly HTMLCanvasElement[]) => {
+  /** 균열 단계나 움직임의 장면마다 하나씩 있는 그림 */
+  const addSeries = (keyOf: (wear: number) => string, paint: () => readonly HTMLCanvasElement[]) => {
     tasks.push(() => {
       if (textures.exists(keyOf(0))) return;
       paint().forEach((canvas, wear) => textures.addCanvas(keyOf(wear), canvas));
@@ -74,6 +78,12 @@ export function createArtTasks(textures: Phaser.Textures.TextureManager): (() =>
   for (const { id } of LAYERS) {
     for (let i = 0; i < ROCK_VARIANTS; i += 1) {
       add(TEXTURE.rock(id, i), () => paintRock(id, i, RENDER_SCALE));
+      if (hasRockLight(id)) {
+        addSeries(
+          (frame) => TEXTURE.rockLight(id, i, frame),
+          () => paintRockLights(id, i, ROCK_LIGHT.density, ROCK_LIGHT.frames),
+        );
+      }
     }
   }
   for (const kind of OVERLAYS) add(TEXTURE.overlay(kind), () => paintOverlay(kind, RENDER_SCALE));
@@ -87,15 +97,15 @@ export function createArtTasks(textures: Phaser.Textures.TextureManager): (() =>
   add(TEXTURE.minerBody, () => paintMinerBody(density));
   add(TEXTURE.nearArm, () => paintNearArm(density));
   add(TEXTURE.farArm, () => paintFarArm(density));
-  addWorn((wear) => TEXTURE.pickaxe('basic', wear), () => paintPickaxe('basic', density));
+  addSeries((wear) => TEXTURE.pickaxe('basic', wear), () => paintPickaxe('basic', density));
   add(TEXTURE.heatedPickaxe, () => paintHeatedPickaxe(density));
   for (const tier of METALS) {
     add(TEXTURE.oreIcon(tier), () => paintOreIcon(tier, RENDER_SCALE));
-    addWorn((wear) => TEXTURE.pickaxe(tier, wear), () => paintPickaxe(tier, density));
-    addWorn((wear) => TEXTURE.sword(tier, wear), () => paintSword(tier, density));
-    addWorn((wear) => TEXTURE.armor('body', tier, wear), () => paintArmorBody(tier, density));
-    addWorn((wear) => TEXTURE.armor('near', tier, wear), () => paintArmorNearArm(tier, density));
-    addWorn((wear) => TEXTURE.armor('far', tier, wear), () => paintArmorFarArm(tier, density));
+    addSeries((wear) => TEXTURE.pickaxe(tier, wear), () => paintPickaxe(tier, density));
+    addSeries((wear) => TEXTURE.sword(tier, wear), () => paintSword(tier, density));
+    addSeries((wear) => TEXTURE.armor('body', tier, wear), () => paintArmorBody(tier, density));
+    addSeries((wear) => TEXTURE.armor('near', tier, wear), () => paintArmorNearArm(tier, density));
+    addSeries((wear) => TEXTURE.armor('far', tier, wear), () => paintArmorFarArm(tier, density));
   }
   for (const part of Object.keys(ENEMY_ART) as EnemyPart[]) {
     add(TEXTURE.enemy(part), () => paintEnemyPart(part, RENDER_SCALE * ENEMY.scale));

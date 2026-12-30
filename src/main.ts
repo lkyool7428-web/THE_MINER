@@ -6,6 +6,7 @@ import { GameScene } from './scenes/GameScene';
 import { RankingScene } from './scenes/RankingScene';
 import { ResultScene } from './scenes/ResultScene';
 import { TitleScene } from './scenes/TitleScene';
+import { initSound } from './services/sound';
 
 /** 여러 손가락으로 번갈아 두드리는 입력도 받는다 */
 const MAX_TOUCHES = 5;
@@ -22,8 +23,12 @@ const game = new Phaser.Game({
   },
   input: { activePointers: MAX_TOUCHES },
   disableContextMenu: true,
+  // 소리는 services/sound.ts에서 직접 만들어 낸다
+  audio: { noAudio: true },
   scene: [BootScene, TitleScene, GameScene, ResultScene, RankingScene],
 });
+
+initSound();
 
 // 배포 빌드에서는 이 조건이 거짓이라 테스트 화면 코드가 통째로 빠진다
 if (import.meta.env.DEV) {

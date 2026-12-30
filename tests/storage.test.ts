@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { loadBest, loadSettings, saveIfBest, saveSettings } from '../src/services/storage';
+import {
+  DEFAULT_SETTINGS,
+  loadBest,
+  loadSettings,
+  saveIfBest,
+  saveSettings,
+} from '../src/services/storage';
 
 function fakeStorage(initial?: string) {
   let value = initial ?? null;
@@ -43,13 +49,25 @@ describe('최고 기록 저장', () => {
 describe('설정 저장', () => {
   it('저장한 설정을 그대로 불러온다', () => {
     const storage = fakeStorage();
-    expect(loadSettings(storage)).toEqual({ reduceShake: false, reduceFlash: false });
-    saveSettings({ reduceShake: true, reduceFlash: false }, storage);
-    expect(loadSettings(storage)).toEqual({ reduceShake: true, reduceFlash: false });
+    expect(loadSettings(storage)).toEqual(DEFAULT_SETTINGS);
+    const changed = { ...DEFAULT_SETTINGS, reduceShake: true, bgmVolume: 0, sfxVolume: 10, sfxMuted: true };
+    saveSettings(changed, storage);
+    expect(loadSettings(storage)).toEqual(changed);
   });
 
-  it.each(['망가진 값', '3', '{"reduceShake":"네"}'])('잘못된 값은 꺼진 것으로 본다: %s', (value) => {
-    expect(loadSettings(fakeStorage(value))).toEqual({ reduceShake: false, reduceFlash: false });
+  it('음량이 없던 때에 저장한 설정도 그대로 이어 쓴다', () => {
+    const storage = fakeStorage('{"reduceShake":true,"reduceFlash":false}');
+    expect(loadSettings(storage)).toEqual({ ...DEFAULT_SETTINGS, reduceShake: true });
+  });
+
+  it.each([
+    '망가진 값',
+    '3',
+    '{"reduceShake":"네"}',
+    '{"bgmVolume":99,"sfxVolume":-1}',
+    '{"bgmVolume":"크게","sfxVolume":2.5,"bgmMuted":1}',
+  ])('잘못된 값은 처음 값으로 본다: %s', (value) => {
+    expect(loadSettings(fakeStorage(value))).toEqual(DEFAULT_SETTINGS);
   });
 
   it('저장소를 쓸 수 없어도 오류가 나지 않는다', () => {
@@ -57,6 +75,6 @@ describe('설정 저장', () => {
       throw new Error('막힘');
     };
     expect(loadSettings(blocked).reduceShake).toBe(false);
-    expect(() => saveSettings({ reduceShake: true, reduceFlash: true }, blocked)).not.toThrow();
+    expect(() => saveSettings(DEFAULT_SETTINGS, blocked)).not.toThrow();
   });
 });

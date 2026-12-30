@@ -1,3 +1,5 @@
+import { VOLUME } from '../config/sound';
+
 export interface BestRecord {
   readonly depth: number;
   readonly hasDiamond: boolean;
@@ -29,19 +31,45 @@ export function saveNickname(nickname: string): void {
 export interface Settings {
   readonly reduceShake: boolean;
   readonly reduceFlash: boolean;
+  /** 0부터 VOLUME.max까지 */
+  readonly bgmVolume: number;
+  readonly sfxVolume: number;
+  readonly bgmMuted: boolean;
+  readonly sfxMuted: boolean;
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  reduceShake: false,
+  reduceFlash: false,
+  bgmVolume: VOLUME.defaultBgm,
+  sfxVolume: VOLUME.defaultSfx,
+  bgmMuted: false,
+  sfxMuted: false,
+};
+
+function toVolume(value: unknown, fallback: number): number {
+  const valid = Number.isInteger(value) && Number(value) >= 0 && Number(value) <= VOLUME.max;
+  return valid ? Number(value) : fallback;
 }
 
 const SETTINGS_KEY = 'blue-diamond-mine.settings';
 
-/** 기기에 저장된 설정. 없거나 망가진 값은 꺼진 것으로 본다 */
+/** 기기에 저장된 설정. 없거나 망가진 값은 처음 값으로 본다 */
 export function loadSettings(getStorage: () => RecordStorage = () => localStorage): Settings {
   try {
     const saved = JSON.parse(getStorage().getItem(SETTINGS_KEY) ?? 'null') as Partial<
       Record<keyof Settings, unknown>
     > | null;
-    return { reduceShake: saved?.reduceShake === true, reduceFlash: saved?.reduceFlash === true };
+    return {
+      reduceShake: saved?.reduceShake === true,
+      reduceFlash: saved?.reduceFlash === true,
+      bgmVolume: toVolume(saved?.bgmVolume, DEFAULT_SETTINGS.bgmVolume),
+      sfxVolume: toVolume(saved?.sfxVolume, DEFAULT_SETTINGS.sfxVolume),
+      bgmMuted: saved?.bgmMuted === true,
+      sfxMuted: saved?.sfxMuted === true,
+    };
   } catch {
-    return { reduceShake: false, reduceFlash: false };
+    return DEFAULT_SETTINGS;
   }
 }
 

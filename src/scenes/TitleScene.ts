@@ -1,6 +1,7 @@
 import * as Phaser from 'phaser';
 import { SCREEN } from '../config/balance';
 import { COLORS } from '../config/theme';
+import { CALM_MUSIC, setMusic } from '../services/sound';
 import { loadBest } from '../services/storage';
 import { Button } from '../ui/Button';
 import { addDiamond } from '../ui/diamond';
@@ -17,6 +18,7 @@ export class TitleScene extends Phaser.Scene {
 
   create(): void {
     setupCamera(this);
+    setMusic(CALM_MUSIC);
     this.add.rectangle(0, 0, SCREEN.width, SCREEN.height, COLORS.shaft).setOrigin(0);
     addDiamond(this, CENTER_X, 195);
     addText(this, CENTER_X, 310, 'THE MINER', 36);

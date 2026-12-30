@@ -3,6 +3,7 @@ import { SCREEN } from '../config/balance';
 import { COLORS, RESULT } from '../config/theme';
 import type { EndReason, RunSetup } from '../core/run';
 import { isRankingReady, submitScore } from '../services/ranking';
+import { CALM_MUSIC, setMusic } from '../services/sound';
 import { loadBest, loadNickname, saveIfBest, saveNickname } from '../services/storage';
 import { Button } from '../ui/Button';
 import { addDiamond } from '../ui/diamond';
@@ -36,6 +37,7 @@ export class ResultScene extends Phaser.Scene {
   create(data: ResultData): void {
     const { depth, hasDiamond, setup, reason } = data;
     setupCamera(this);
+    setMusic(CALM_MUSIC);
     this.add.rectangle(0, 0, SCREEN.width, SCREEN.height, COLORS.shaft).setOrigin(0);
     addText(this, CENTER_X, 66, '게임 오버', 34);
     addText(this, CENTER_X, 108, END_MESSAGES[reason].text, 18, END_MESSAGES[reason].color);

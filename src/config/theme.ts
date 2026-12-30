@@ -59,14 +59,41 @@ export interface LayerLook {
   readonly shards: readonly number[];
   /** 아래에서 올라오는 빛의 세기 (0~1) */
   readonly glow: number;
+  /** 층 이름의 색 */
+  readonly nameColor: string;
 }
 
 export const LAYER_LOOKS: Readonly<Record<LayerId, LayerLook>> = {
-  crust: { tintTo: 0xe8a48c, shards: [0x9a6a45, 0x6d5140, 0xb98a62], glow: 0 },
-  mantle: { tintTo: 0xffb894, shards: [0x74463f, 0x4f302d, 0xff7a22], glow: 0.25 },
-  outerCore: { tintTo: 0xe89a94, shards: [0xd9621a, 0x8a2f0a, 0xffa04a], glow: 0.4 },
-  innerCore: { tintTo: 0xffffff, shards: [0xb0697a, 0x7c3a4c, 0xffe0a8], glow: 0.5 },
+  crust: { tintTo: 0xe8a48c, shards: [0x9a6a45, 0x6d5140, 0xb98a62], glow: 0, nameColor: '#f3cfa4' },
+  mantle: { tintTo: 0xffb894, shards: [0x74463f, 0x4f302d, 0xff7a22], glow: 0.25, nameColor: '#ff8a5c' },
+  outerCore: { tintTo: 0xe89a94, shards: [0xd9621a, 0x8a2f0a, 0xffa04a], glow: 0.45, nameColor: '#ffb454' },
+  innerCore: { tintTo: 0xff9c8c, shards: [0xb0697a, 0x7c3a4c, 0xffe0a8], glow: 0.5, nameColor: '#fff1dc' },
 };
+
+/** 마지막 층을 끝까지 내려갔을 때의 빛 */
+export const MAX_GLOW = 0.65;
+
+/** 바위 틈의 마그마와 녹은 금속이 흐르는 움직임 */
+export const ROCK_LIGHT = {
+  frames: 10,
+  frameMs: 130,
+  /** 그림의 선명도. 번지는 빛이라 낮아도 된다 */
+  density: 1.5,
+  /** 자리마다 다른 밝기. 광석이 있는 가운데 줄은 광석보다 튀지 않게 한다 */
+  alpha: { center: 0.5, side: 0.85, wall: 0.45, shaft: 0.25 },
+} as const;
+
+/** 층이 바뀔 때 크게 나오는 이름. 적의 모습과 알림을 가리지 않는 높이에 둔다 */
+export const LAYER_BANNER = {
+  y: 420,
+  size: 58,
+  depthY: 468,
+  depthSize: 18,
+  startScale: 1.35,
+  inMs: 260,
+  holdMs: 1100,
+  outMs: 600,
+} as const;
 
 /** 그림에 곱하는 밝기. 빛이 닿지 않는 곳일수록 어둡다 */
 export const SHADE = {
@@ -80,7 +107,8 @@ export const SHADE = {
   surfaceDarkness: 0.35,
 } as const;
 
-export const GLOW = { color: 0xff7a1f, height: 260 } as const;
+/** 핵의 빛은 숨 쉬듯 천천히 밝아졌다 어두워진다 */
+export const GLOW = { color: 0xff5a1f, height: 300, breath: 0.12, breathMs: 3200 } as const;
 
 export const MATERIAL_COLORS: Readonly<Record<Material, number>> = {
   stone: 0x9aa0a6,
@@ -90,6 +118,9 @@ export const MATERIAL_COLORS: Readonly<Record<Material, number>> = {
 
 export const HUD = {
   height: 110,
+  /** 지금 있는 층의 이름 */
+  layerX: 25,
+  layerSize: 15,
   depthX: 104,
   depthY: 21,
   materialY: 52,
@@ -234,15 +265,17 @@ export const FLASH = { tnt: 0.42, lava: 0.25, ms: 220 } as const;
 export const LOADING = { budgetMs: 24, barWidth: 200, barHeight: 10 } as const;
 
 export const SETTINGS_WINDOW = {
-  top: 190,
+  top: 130,
   width: 320,
-  height: 260,
-  titleY: 222,
-  firstRowY: 278,
+  height: 376,
+  titleY: 162,
+  firstRowY: 218,
   rowGap: 58,
   labelX: 40,
   toggle: { x: 284, width: 84, height: 44 },
-  close: { y: 412, width: 140, height: 48 },
+  /** 음량 줄이기와 키우기 버튼, 그 사이의 숫자 */
+  volume: { downX: 126, valueX: 170, upX: 214, size: 44 },
+  close: { y: 466, width: 140, height: 48 },
 } as const;
 
 export const BURST = {

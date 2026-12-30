@@ -1,5 +1,5 @@
 import type { LayerId } from '../config/balance';
-import { LAYER_LOOKS } from '../config/theme';
+import { LAYER_LOOKS, MAX_GLOW } from '../config/theme';
 import { getLayerPosition } from '../core/layers';
 
 const CHANNELS: readonly number[] = [16, 8, 0];
@@ -33,7 +33,7 @@ export function getLayerLook(depth: number): {
 } {
   const { layer, next, progress } = getLayerPosition(depth);
   const look = LAYER_LOOKS[layer.id];
-  const nextGlow = next ? LAYER_LOOKS[next.id].glow : look.glow;
+  const nextGlow = next ? LAYER_LOOKS[next.id].glow : MAX_GLOW;
   return {
     id: layer.id,
     tint: mix(0xffffff, look.tintTo, progress),

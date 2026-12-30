@@ -186,6 +186,69 @@ export function paintRock(layer: LayerId, variant: number, density: number): HTM
     .toCanvas();
 }
 
+type HotLayer = Exclude<LayerId, 'crust'>;
+
+/** 빛의 색과, 바탕 그림에서 뜨거운 곳을 찾는 기준(빨강과 파랑의 차이) */
+const ROCK_LIGHTS: Readonly<
+  Record<HotLayer, { color: readonly [number, number, number]; hot: readonly [number, number] }>
+> = {
+  mantle: { color: [255, 176, 70], hot: [90, 200] },
+  outerCore: { color: [255, 158, 62], hot: [40, 150] },
+  innerCore: { color: [255, 238, 214], hot: [75, 130] },
+};
+
+/** 지각에는 스스로 빛나는 곳이 없다 */
+export function hasRockLight(layer: LayerId): layer is HotLayer {
+  return layer !== 'crust';
+}
+
+/** 바위의 뜨거운 곳 위로 빛이 흘러가는 장면들. 차례로 보여주면 끊김 없이 되풀이된다 */
+export function paintRockLights(
+  layer: HotLayer,
+  variant: number,
+  density: number,
+  frames: number,
+): readonly HTMLCanvasElement[] {
+  const base = paintRock(layer, variant, density);
+  const { width, height } = base;
+  const pixels = base.getContext('2d')?.getImageData(0, 0, width, height).data;
+  if (!pixels) throw new Error('2D 캔버스를 만들 수 없습니다');
+  const { color, hot } = ROCK_LIGHTS[layer];
+  const seed = 11 + variant * 31;
+  const turn = Math.PI * 2;
+  // 장면마다 달라지지 않는 값은 한 번만 계산한다
+  const heat = new Float32Array(width * height);
+  const offset = new Float32Array(width * height);
+  for (let i = 0; i < heat.length; i += 1) {
+    const x = ((i % width) + 0.5) / density;
+    const y = (Math.floor(i / width) + 0.5) / density;
+    heat[i] = smoothstep(hot[0], hot[1], (pixels[i * 4] ?? 0) - (pixels[i * 4 + 2] ?? 0));
+    // 가로로는 한 칸에 꼭 한 바퀴라 옆 칸으로 자연스럽게 이어진다
+    offset[i] =
+      layer === 'outerCore'
+        ? y * 0.52 + x * 0.09 + fbm(x * 0.05, y * 0.05, seed + 3) * 7
+        : (x / SIZE) * turn + (layer === 'mantle' ? y * 0.06 : 0);
+  }
+  // 색은 같고 밝기만 달라지므로 한 장을 고쳐 가며 찍어 낸다
+  const image = new ImageData(width, height);
+  for (let i = 0; i < heat.length; i += 1) image.data.set(color, i * 4);
+  return Array.from({ length: frames }, (_, frame) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('2D 캔버스를 만들 수 없습니다');
+    const phase = (frame / frames) * turn;
+    for (let i = 0; i < heat.length; i += 1) {
+      const wave = 0.5 + 0.5 * Math.sin((offset[i] ?? 0) - phase);
+      const light = layer === 'innerCore' ? 0.35 + wave * 0.65 : wave ** 2;
+      image.data[i * 4 + 3] = (heat[i] ?? 0) * light * 255;
+    }
+    context.putImageData(image, 0, 0);
+    return canvas;
+  });
+}
+
 /** 각진 회색 돌덩이 */
 function stoneChunk(cx: number, cy: number, radius: number, seed: number): Part {
   const sides = 7;

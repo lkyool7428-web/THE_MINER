@@ -12,6 +12,7 @@ import {
   MATERIAL_COLORS,
   MINER,
   REDUCED,
+  ROCK_LIGHT,
   SHADE,
   SHARDS,
   SPARKLE,
@@ -22,7 +23,7 @@ import type { GearSlot } from '../core/gear';
 import { hasTierPenalty, isOre, isSpecial, type Block, type BlockKind } from '../core/mining';
 import type { MineResult, RunState } from '../core/run';
 import { getSettings } from '../services/settings';
-import { CRACK_STAGES, ORE_SPARKLES, ROCK_VARIANTS } from './art/blockArt';
+import { CRACK_STAGES, hasRockLight, ORE_SPARKLES, ROCK_VARIANTS } from './art/blockArt';
 import { hash } from './art/noise';
 import { TEXTURE } from './art/textures';
 import { addDiamond } from './diamond';
@@ -49,15 +50,23 @@ const FIRST_ROW = -ROWS_ABOVE - MAX_FALL + 1;
 const BLAST_RADIUS = Math.floor(RULES_V2.specialBlocks.tnt.blastSize / 2);
 const SPARKLES_PER_ROW = Math.max(...Object.values(ORE_SPARKLES).map((spots) => spots.length));
 
-interface Tile {
+/** 바위 한 칸과 그 위로 흐르는 빛 */
+interface Rock {
   readonly image: Phaser.GameObjects.Image;
+  readonly light: Phaser.GameObjects.Image;
+  /** 지금 장면만 바꿔 끼우면 되는 빛의 그림 이름. 빛나지 않는 바위면 null */
+  lightKey: ((frame: number) => string) | null;
+}
+
+interface Tile {
+  readonly rock: Rock;
   readonly row: number;
   readonly column: number;
 }
 
 /** 가운데 줄의 블록 한 칸 */
 interface BlockView {
-  readonly rock: Phaser.GameObjects.Image;
+  readonly rock: Rock;
   readonly overlay: Phaser.GameObjects.Image;
   readonly sparkles: readonly Phaser.GameObjects.Image[];
   kind: BlockKind;
@@ -92,6 +101,9 @@ export class MineView {
   private readonly feverFrame: Phaser.GameObjects.Rectangle;
   private fever = false;
   private sparkleMs = 0;
+  private glowMs = 0;
+  private lightMs = 0;
+  private lightFrame = 0;
   private lastTiers: Readonly<Record<GearSlot, GearTier>> | null = null;
   /** TNT가 터진 깊이. 양옆 칸까지 빈 자리로 그린다 */
   private blastDepth: number | null = null;
@@ -104,12 +116,23 @@ export class MineView {
     const addTile = (x: number, y: number, key: string) =>
       scene.add.image(x, y, key).setOrigin(0).setDisplaySize(SIZE, SIZE);
 
-    this.tiles = this.createTiles(addTile);
+    const addRock = (x: number, y: number): Rock => ({
+      image: addTile(x, y, TEXTURE.rock('crust', 0)),
+      light: addTile(x, y, TEXTURE.rockLight('mantle', 0, 0))
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setVisible(false),
+      lightKey: null,
+    });
+
+    this.tiles = this.createTiles(addRock);
     this.surface = scene.add
       .image(0, WORLD.groundY, TEXTURE.sky)
       .setOrigin(0, 1)
       .setDisplaySize(SCREEN.width, WORLD.groundY - HUD.height);
-    const back = scene.add.container(0, 0, [...this.tiles.map(({ image }) => image), this.surface]);
+    const back = scene.add.container(0, 0, [
+      ...this.tiles.flatMap(({ rock }) => [rock.image, rock.light]),
+      this.surface,
+    ]);
     this.darkness = scene.add
       .image(0, HUD.height, TEXTURE.darkness)
       .setOrigin(0)
@@ -128,7 +151,7 @@ export class MineView {
       const x = CENTER_X - SIZE / 2;
       const y = WORLD.groundY + row * SIZE;
       return {
-        rock: addTile(x, y, TEXTURE.rock('crust', 0)),
+        rock: addRock(x, y),
         overlay: addTile(x, y, TEXTURE.overlay('stone')),
         sparkles: Array.from({ length: SPARKLES_PER_ROW }, () =>
           scene.add.image(0, 0, TEXTURE.sparkle).setBlendMode(Phaser.BlendModes.ADD).setVisible(false),
@@ -139,7 +162,12 @@ export class MineView {
     this.diamond = addDiamond(scene, CENTER_X, WORLD.groundY + SIZE / 2 - 1, 0.41);
     this.cracks = addTile(CENTER_X - SIZE / 2, WORLD.groundY, TEXTURE.crack(1));
     const front = scene.add.container(0, 0, [
-      ...this.blocks.flatMap(({ rock, overlay, sparkles }) => [rock, overlay, ...sparkles]),
+      ...this.blocks.flatMap(({ rock, overlay, sparkles }) => [
+        rock.image,
+        rock.light,
+        overlay,
+        ...sparkles,
+      ]),
       this.diamond,
       this.cracks,
     ]);
@@ -196,6 +224,7 @@ export class MineView {
   animate(deltaMs: number): void {
     this.shards.animate(deltaMs);
     this.sparkleMs += deltaMs;
+    this.animateLight(deltaMs);
     this.blocks.forEach(({ kind, sparkles, rock }, row) => {
       const spots = isOre(kind) ? ORE_SPARKLES[kind] : [];
       sparkles.forEach((sparkle, i) => {
@@ -206,7 +235,7 @@ export class MineView {
         if (!spot || !visible) return;
         const size = Math.sin((elapsed / SPARKLE.ms) * Math.PI) * SPARKLE.size;
         sparkle
-          .setPosition(rock.x + spot[0], rock.y + spot[1])
+          .setPosition(rock.image.x + spot[0], rock.image.y + spot[1])
           .setDisplaySize(size, size)
           .setRotation(elapsed / SPARKLE.ms);
       });
@@ -218,7 +247,6 @@ export class MineView {
     this.surface.y = WORLD.groundY - state.depth * SIZE;
     if (this.drawnDepth !== state.depth) {
       this.drawTiles(state.depth);
-      this.glow.setAlpha(getLayerLook(state.depth).glow);
       const daylight = Math.max(0, 1 - state.depth / SHADE.daylightRows);
       this.darkness.setAlpha(1 - daylight * (1 - SHADE.surfaceDarkness));
       this.drawnDepth = state.depth;
@@ -245,7 +273,7 @@ export class MineView {
     const { tweens } = this.scene;
     const [current] = this.blocks;
     if (current) {
-      const targets = [current.rock, current.overlay, this.cracks];
+      const targets = [current.rock.image, current.rock.light, current.overlay, this.cracks];
       tweens.killTweensOf(targets);
       for (const target of targets) target.y = WORLD.groundY + WORLD.hitOffset;
       tweens.add({ targets, y: WORLD.groundY, duration: WORLD.hitMs });
@@ -302,6 +330,21 @@ export class MineView {
     this.popup.show(message, color);
   }
 
+  /** 마그마와 녹은 금속이 흐르고, 핵의 빛이 숨 쉬듯 일렁인다 */
+  private animateLight(deltaMs: number): void {
+    this.glowMs += deltaMs;
+    const breath = Math.sin((this.glowMs / GLOW.breathMs) * Math.PI * 2) * GLOW.breath;
+    this.glow.setAlpha(getLayerLook(this.drawnDepth ?? 0).glow * (1 + breath));
+
+    this.lightMs += deltaMs;
+    const frame = Math.floor(this.lightMs / ROCK_LIGHT.frameMs) % ROCK_LIGHT.frames;
+    if (frame === this.lightFrame) return;
+    this.lightFrame = frame;
+    for (const { rock } of [...this.tiles, ...this.blocks]) {
+      if (rock.lightKey && rock.image.visible) rock.light.setTexture(rock.lightKey(frame));
+    }
+  }
+
   private playFlash(alpha: number): void {
     if (getSettings().reduceFlash) return;
     this.scene.tweens.killTweensOf(this.flash);
@@ -345,7 +388,7 @@ export class MineView {
 
   /** 화면 가장자리에 걸치는 벽까지, 움직이는 동안 보일 수 있는 칸을 모두 만들어 둔다 */
   private createTiles(
-    addTile: (x: number, y: number, key: string) => Phaser.GameObjects.Image,
+    addRock: (x: number, y: number) => Rock,
   ): readonly Tile[] {
     const tiles: Tile[] = [];
     for (let row = FIRST_ROW; row <= MINE_VIEW.previewRows; row += 1) {
@@ -354,7 +397,7 @@ export class MineView {
         if (column === CENTER_COLUMN && row >= 0) continue;
         const x = MINE_LEFT + column * SIZE;
         const y = WORLD.groundY + row * SIZE;
-        tiles.push({ image: addTile(x, y, TEXTURE.rock('crust', 0)), row, column });
+        tiles.push({ rock: addRock(x, y), row, column });
       }
     }
     return tiles;
@@ -364,28 +407,34 @@ export class MineView {
   private drawTiles(depth: number): void {
     // 여러 칸을 떨어지는 동안에는 지나온 칸까지 보인다
     const fallen = this.drawnDepth === null ? 1 : Math.max(1, depth - this.drawnDepth);
-    for (const { image, row, column } of this.tiles) {
+    for (const { rock, row, column } of this.tiles) {
       const blockDepth = depth + row;
       const visible = blockDepth >= 0 && row > -ROWS_ABOVE - fallen;
-      image.setVisible(visible);
+      rock.image.setVisible(visible);
+      rock.light.setVisible(visible);
       if (!visible) continue;
       const isWall = column < 0 || column >= MINE_VIEW.columns;
       const isBlasted =
         this.blastDepth !== null && Math.abs(blockDepth - this.blastDepth) <= BLAST_RADIUS;
       const isShaft = row < 0 && !isWall && (column === CENTER_COLUMN || isBlasted);
-      this.setRock(image, blockDepth, column, isShaft ? SHADE.shaft : isWall ? SHADE.wall : SHADE.side);
+      const place = isShaft ? 'shaft' : isWall ? 'wall' : 'side';
+      this.setRock(rock, blockDepth, column, SHADE[place], ROCK_LIGHT.alpha[place]);
     }
   }
 
   private setRock(
-    image: Phaser.GameObjects.Image,
+    rock: Rock,
     depth: number,
     column: number,
     shade: number,
+    lightAlpha: number,
   ): void {
     const { id, tint } = getLayerLook(depth);
     const variant = Math.floor(hash(depth, column, 19) * ROCK_VARIANTS);
-    image.setTexture(TEXTURE.rock(id, variant)).setTint(multiply(tint, shade));
+    rock.image.setTexture(TEXTURE.rock(id, variant)).setTint(multiply(tint, shade));
+    rock.lightKey = hasRockLight(id) ? (frame) => TEXTURE.rockLight(id, variant, frame) : null;
+    rock.light.setVisible(rock.lightKey !== null).setAlpha(lightAlpha);
+    if (rock.lightKey) rock.light.setTexture(rock.lightKey(this.lightFrame));
   }
 
   private drawBlock({ kind }: Block, row: number, depth: number): void {
@@ -393,7 +442,7 @@ export class MineView {
     if (!view) return;
     const shade = gray(1 - row * SHADE.perRow);
     view.kind = kind;
-    this.setRock(view.rock, depth + row, CENTER_COLUMN, shade);
+    this.setRock(view.rock, depth + row, CENTER_COLUMN, shade, ROCK_LIGHT.alpha.center);
     const hasOverlay = isOre(kind) || isSpecial(kind);
     view.overlay.setVisible(hasOverlay);
     if (hasOverlay) view.overlay.setTexture(TEXTURE.overlay(kind)).setTint(shade);

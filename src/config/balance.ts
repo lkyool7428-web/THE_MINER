@@ -87,6 +87,9 @@ export const LAYERS: readonly [Layer, ...Layer[]] = [
 /** 이만큼 내려갈 때마다 색이 한 단계씩 바뀐다 */
 export const MOOD_STEP_METERS = 100;
 
+/** 끝이 없는 마지막 층에서 색이 다 바뀌기까지의 거리(m) */
+export const LAST_LAYER_MOOD_METERS = 1000;
+
 // ── 3장. 장비 ───────────────────────────────────
 /** 내구도 Infinity는 닳지 않음을 뜻한다 */
 export const PICKAXES: Readonly<Record<GearTier, { power: number; durability: number }>> = {
@@ -174,8 +177,7 @@ export const RULES_V2 = {
     breakPenalty: true,
     strongEnemies: true,
     gearLook: true,
-    /** 층 이름 표시와 BGM. 층별 색과 무늬는 이미 적용했다 (LAYERS) */
-    layerNamesAndMusic: false,
+    layerNamesAndMusic: true,
     rankingFlags: false,
     versionedRanking: false,
   },

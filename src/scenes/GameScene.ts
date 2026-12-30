@@ -1,8 +1,10 @@
 import * as Phaser from 'phaser';
 import { REQUIRED_PICKAXE, RULES_V2, type Material } from '../config/balance';
 import { COLORS, NOTICE, REDUCED, RESULT, RENDER_SCALE, SHAKE } from '../config/theme';
-import { craft, repair, type GearSlot, type WearResult } from '../core/gear';
+import { isFever } from '../core/burst';
+import { craft, isOverdrive, repair, type GearSlot, type WearResult } from '../core/gear';
 import { GameClock } from '../core/gameClock';
+import { getLayerPosition } from '../core/layers';
 import { isOre } from '../core/mining';
 import { createRng, type Rng } from '../core/rng';
 import {
@@ -29,11 +31,13 @@ import { FrameBudget } from '../ui/frameBudget';
 import { GearBar } from '../ui/GearBar';
 import { Hud } from '../ui/Hud';
 import { ENEMY_NAMES, formatGained, getGearName, SLOT_NAMES } from '../ui/labels';
+import { LayerBanner } from '../ui/LayerBanner';
 import { MineView } from '../ui/MineView';
 import { TimerView } from '../ui/TimerView';
 import { setupCamera } from '../ui/view';
 import { createRunId } from '../services/ranking';
 import { getSettings } from '../services/settings';
+import { playCriticalSound, playHitSound, playSound, setMusic } from '../services/sound';
 import type { ResultData } from './ResultScene';
 
 export class GameScene extends Phaser.Scene {
@@ -50,6 +54,7 @@ export class GameScene extends Phaser.Scene {
   private gearBar!: GearBar;
   private craftWindow!: CraftWindow;
   private notice!: FloatingText;
+  private layerBanner!: LayerBanner;
   private budget!: FrameBudget;
   /** 진행 중인 흔들림. 약한 흔들림이 강한 흔들림을 끊지 않게 한다 */
   private shaking = { until: 0, intensity: 0 };
@@ -84,6 +89,7 @@ export class GameScene extends Phaser.Scene {
     // 테스트 설정으로 시작한 판은 랭킹과 최고 기록에 남지 않는다
     if (import.meta.env.DEV && this.setup) addDevPanel(this, this.run, () => this.hit());
     this.notice = new FloatingText(this, NOTICE.y, NOTICE.rise, NOTICE.ms);
+    this.layerBanner = new LayerBanner(this);
     this.craftWindow = new CraftWindow(this, (slot, tier) => this.craftGear(slot, tier));
     this.refresh();
 
@@ -117,6 +123,7 @@ export class GameScene extends Phaser.Scene {
     const paused = document.hidden || this.craftWindow.isOpen;
     const elapsedMs = this.clock.step(performance.now(), paused);
     this.budget.addFrame(deltaMs);
+    this.updateMusic(this.craftWindow.isOpen);
     if (paused) return;
     this.mine.animate(deltaMs);
     this.enemyView.animate(deltaMs);
@@ -134,6 +141,22 @@ export class GameScene extends Phaser.Scene {
     this.finishIfOver();
   }
 
+  /** 전투, 피버, 임계 돌파가 BGM에서도 구별되게 한다 */
+  private updateMusic(paused: boolean): void {
+    const { depth, enemy, gear } = this.run;
+    const battle = enemy !== null;
+    setMusic(
+      {
+        depth,
+        calm: isOver(this.run),
+        battle,
+        fever: isFever(this.run) && !battle,
+        overdrive: isOverdrive(gear, battle ? 'sword' : 'pickaxe'),
+      },
+      paused,
+    );
+  }
+
   /** 클릭, 터치, 스페이스바가 모두 이곳을 거쳐 같은 횟수 제한을 받는다 */
   private handleTap(): void {
     // 제작 창이 열려 있는 동안 게임은 일시정지된다
@@ -144,9 +167,11 @@ export class GameScene extends Phaser.Scene {
   private hit(): void {
     const { depth } = this.run;
     const secondsBefore = getSecondsLeft(this.run);
+    // 피버를 켠 타격은 아직 피버가 아니다
+    const fever = isFever(this.run);
     const result = tap(this.run, this.rng);
     if (!result) return;
-    if (result.type === 'mine') this.showMining(result.hit, depth);
+    if (result.type === 'mine') this.showMining(result.hit, depth, fever);
     else this.showPlayerAttack(result);
     const bonusMs =
       result.type === 'mine' ? result.hit.timeBonusMs : (result.defeated?.timeBonusMs ?? 0);
@@ -156,7 +181,8 @@ export class GameScene extends Phaser.Scene {
     this.finishIfOver();
   }
 
-  private showMining(hit: MineResult, depth: number): void {
+  private showMining(hit: MineResult, depth: number, fever: boolean): void {
+    this.playMiningSound(hit, depth, fever);
     this.mine.playHit(hit, depth);
     this.shake(hit.critical > 1 ? 'critical' : 'hit');
     this.showWear('pickaxe', hit.pickaxeWear);
@@ -167,6 +193,19 @@ export class GameScene extends Phaser.Scene {
     if (this.run.enemy) {
       this.notice.show(`${ENEMY_NAMES[this.run.enemy.kind]} 등장!`, COLORS.dangerText);
     }
+  }
+
+  private playMiningSound(hit: MineResult, depth: number, fever: boolean): void {
+    const { critical, broken, gained, feverStarted, chainBlocks, special } = hit;
+    playHitSound(getLayerPosition(depth).layer.id, fever);
+    if (critical > 1) playCriticalSound(critical);
+    if (feverStarted) playSound('feverStart');
+    if (broken && gained.stone + gained.silver + gained.gold > 0) playSound('oreGained');
+    // 여러 가지가 함께 터지면 가장 큰 폭발음만 낸다
+    if (special?.kind === 'tnt') playSound('tnt');
+    else if (special?.kind === 'lava') playSound('lava');
+    else if (chainBlocks > 0) playSound('chainBreak');
+    else if (broken) playSound('blockBroken');
   }
 
   private showBurst({ feverStarted, chainBlocks, special, fallen }: MineResult): void {
@@ -206,6 +245,9 @@ export class GameScene extends Phaser.Scene {
     this.enemyView.playHurt(result.damage, result.critical);
     this.mine.playEnemyShards(result.defeated !== null);
     this.shake(result.critical > 1 ? 'critical' : 'hit');
+    playSound('enemyHurt');
+    if (result.critical > 1) playCriticalSound(result.critical);
+    if (result.defeated) playSound('enemyDefeated');
     this.showWear('sword', result.swordWear);
     if (result.enraged && this.run.enemy) {
       this.notice.show(`${ENEMY_NAMES[this.run.enemy.kind]} 분노! 공격이 빨라져요`, COLORS.dangerText);
@@ -220,6 +262,8 @@ export class GameScene extends Phaser.Scene {
 
   private showEnemyAttack({ damage, flame, armorWear }: EnemyAttack): void {
     this.enemyView.playAttack(flame);
+    const isDragon = this.run.enemy?.kind === 'dragon';
+    playSound(flame ? 'dragonFlame' : isDragon ? 'dragonAttack' : 'centipedeAttack');
     this.mine.showPopup(
       flame ? `화염 -${damage}` : `-${damage}`,
       flame ? COLORS.flameText : COLORS.dangerText,
@@ -245,7 +289,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private craftGear(slot: GearSlot, tier: Material): void {
-    craft(this.run.gear, this.run.materials, slot, tier);
+    if (craft(this.run.gear, this.run.materials, slot, tier) === 'ok') playSound('repair');
     this.refresh();
     this.craftWindow.update(this.run);
   }
@@ -254,6 +298,7 @@ export class GameScene extends Phaser.Scene {
   private repairGear(slot: GearSlot): void {
     if (isOver(this.run) || this.craftWindow.isOpen) return;
     if (repair(this.run.gear, this.run.materials, slot) !== 'ok') return;
+    playSound('repair');
     this.notice.show(`${SLOT_NAMES[slot]} 수리 완료!`, COLORS.healText);
     this.refresh();
   }
@@ -272,11 +317,13 @@ export class GameScene extends Phaser.Scene {
 
   private showWear(slot: GearSlot, wear: WearResult): void {
     if (wear.brokeTo) {
+      playSound('gearBroken');
       this.notice.show(
         `${SLOT_NAMES[slot]} 파손! → ${getGearName(slot, wear.brokeTo)}`,
         COLORS.dangerText,
       );
     } else if (wear.enteredOverdrive) {
+      playSound('overdriveStart');
       const { damageMultiplier } = RULES_V2.overdrive;
       this.notice.show(
         `임계 돌파! ${SLOT_NAMES[slot]} 피해 ${damageMultiplier}배`,
@@ -309,5 +356,6 @@ export class GameScene extends Phaser.Scene {
     this.timer.update(this.run);
     this.burstBar.update(this.run);
     this.gearBar.update(this.run);
+    this.layerBanner.update(this.run.depth);
   }
 }

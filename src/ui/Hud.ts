@@ -1,6 +1,7 @@
 import * as Phaser from 'phaser';
 import { COMBAT, SCREEN, type Material } from '../config/balance';
-import { COLORS, HUD } from '../config/theme';
+import { COLORS, HUD, LAYER_LOOKS } from '../config/theme';
+import { getLayerPosition } from '../core/layers';
 import type { RunState } from '../core/run';
 import { TEXTURE } from './art/textures';
 import { addDiamond } from './diamond';
@@ -9,6 +10,7 @@ import { addText } from './view';
 
 /** 화면 위쪽의 깊이, 재료 개수, 체력 */
 export class Hud {
+  private readonly layerText: Phaser.GameObjects.Text;
   private readonly depthText: Phaser.GameObjects.Text;
   private readonly diamond: Phaser.GameObjects.Image;
   private readonly hpFill: Phaser.GameObjects.Rectangle;
@@ -18,6 +20,7 @@ export class Hud {
   constructor(scene: Phaser.Scene) {
     const centerX = SCREEN.width / 2;
     scene.add.rectangle(0, 0, SCREEN.width, HUD.height, COLORS.hud).setOrigin(0);
+    this.layerText = addText(scene, HUD.layerX, HUD.depthY, '', HUD.layerSize);
     this.depthText = addText(scene, HUD.depthX, HUD.depthY, '', 32);
     this.diamond = addDiamond(scene, 0, HUD.depthY, HUD.diamondScale);
 
@@ -43,6 +46,8 @@ export class Hud {
   }
 
   update(state: RunState): void {
+    const { id, name } = getLayerPosition(state.depth).layer;
+    this.layerText.setText(name).setColor(LAYER_LOOKS[id].nameColor);
     this.depthText.setText(formatDepth(state.depth));
     // 다이아몬드를 캔 판에는 깊이 옆에 클리어 표시를 붙인다
     this.diamond
