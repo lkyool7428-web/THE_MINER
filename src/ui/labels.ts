@@ -1,15 +1,17 @@
 import {
   ARMORS,
   PICKAXES,
+  GEAR_MATERIALS,
   SWORDS,
   type GearTier,
   type Material,
+  type SkillKind,
 } from '../config/balance';
 import type { EnemyKind } from '../core/combat';
 import type { GearSlot } from '../core/gear';
 import type { Goal, GoalTracker } from '../core/goals';
 
-export const MATERIALS: readonly Material[] = ['stone', 'silver', 'gold'];
+export const MATERIALS = GEAR_MATERIALS;
 export const GEAR_SLOTS: readonly GearSlot[] = ['pickaxe', 'sword', 'armor'];
 
 export const MATERIAL_NAMES: Readonly<Record<Material, string>> = {
@@ -27,6 +29,13 @@ export const SLOT_NAMES: Readonly<Record<GearSlot, string>> = {
 export const ENEMY_NAMES: Readonly<Record<EnemyKind, string>> = {
   centipede: '거대 지네',
   dragon: '용',
+  dino: '화석 공룡',
+};
+
+export const SKILL_LABELS: Readonly<Record<SkillKind, { name: string; short: string }>> = {
+  drill: { name: '회전 드릴', short: '드릴' },
+  heal: { name: '응급 치료', short: '치료' },
+  slash: { name: '황금 검기', short: '검기' },
 };
 
 /** 얻은 재료를 "돌 +3 은 +1"처럼 잇는다. 없으면 빈 글자 */

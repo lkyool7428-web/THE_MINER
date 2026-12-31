@@ -1,5 +1,6 @@
 import type * as Phaser from 'phaser';
 import { RULES_V2 } from '../config/balance';
+import { getFlame } from '../core/combat';
 import { getMaxDurability } from '../core/gear';
 import type { SpecialKind } from '../core/mining';
 import type { RunState } from '../core/run';
@@ -52,10 +53,12 @@ export function addDevPanel(scene: Phaser.Scene, run: RunState, hit: () => void)
       if (run.enemy) run.enemy.hp = run.enemy.maxHp * enemies.rage.belowHpRatio;
     }],
     ['화염', () => {
-      if (run.enemy) run.enemy.attacksDone = enemies.dragonFlame.everyAttacks - 1;
+      const flame = run.enemy && getFlame(run.enemy.kind);
+      if (run.enemy && flame) run.enemy.attacksDone = flame.everyAttacks - 1;
     }],
   ];
-  addColumn(scene, 332, actions);
+  // 오른쪽에는 스킬 버튼이 있다
+  addColumn(scene, 80, actions);
   addColumn(scene, 28, gambleActions);
 }
 

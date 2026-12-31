@@ -1,5 +1,13 @@
 import type * as Phaser from 'phaser';
-import { LAYERS, SCREEN, type GearTier, type LayerId, type Material } from '../../config/balance';
+import {
+  LAYERS,
+  SCREEN,
+  SKILL_ORDER,
+  type GearTier,
+  type LayerId,
+  type Material,
+  type SkillKind,
+} from '../../config/balance';
 import { ENEMY, GEAR_BAR, HUD, MINER, RENDER_SCALE, ROCK_LIGHT, WORLD } from '../../config/theme';
 import type { SpecialKind } from '../../core/mining';
 import {
@@ -24,6 +32,7 @@ import {
 } from './gearArt';
 import { paintDarkness, paintGlow, paintShard, paintSky, paintSparkle, SHARD_SHAPES } from './lightArt';
 import { LAMP, paintFarArm, paintMinerBody, paintNearArm } from './minerArt';
+import { paintSkill } from './skillArt';
 
 const METALS: readonly Material[] = ['stone', 'silver', 'gold'];
 const OVERLAYS: readonly (Material | SpecialKind)[] = [...METALS, 'tnt', 'water', 'lava'];
@@ -52,6 +61,7 @@ export const TEXTURE = {
   heatedPickaxe: 'pickaxe-heated',
   sword: (tier: Material, wear: number) => `sword-${tier}-${wear}`,
   enemy: (part: EnemyPart) => part,
+  skill: (kind: SkillKind) => `skill-${kind}`,
   glow: 'glow',
   sparkle: 'sparkle',
   darkness: 'darkness',
@@ -110,6 +120,8 @@ export function createArtTasks(textures: Phaser.Textures.TextureManager): (() =>
   for (const part of Object.keys(ENEMY_ART) as EnemyPart[]) {
     add(TEXTURE.enemy(part), () => paintEnemyPart(part, RENDER_SCALE * ENEMY.scale));
   }
+
+  for (const kind of SKILL_ORDER) add(TEXTURE.skill(kind), () => paintSkill(kind, RENDER_SCALE));
 
   add(TEXTURE.glow, () => paintGlow(128));
   add(TEXTURE.sparkle, () => paintSparkle(48));

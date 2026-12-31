@@ -138,6 +138,37 @@ export const SOUNDS = {
     { type: 'noise', filter: 'lowpass', from: 700, to: 120, ms: 700, gain: 0.6 },
     { type: 'tone', wave: 'sawtooth', from: 100, to: 40, ms: 600, gain: 0.42 },
   ],
+  /** 화석 공룡이 뼈를 부딪치며 무는 소리 */
+  dinoAttack: [
+    { type: 'noise', filter: 'bandpass', from: 2600, to: 700, q: 1.6, ms: 90, gain: 0.7 },
+    { type: 'noise', filter: 'lowpass', from: 1100, to: 120, ms: 460, gain: 0.75 },
+    { type: 'tone', wave: 'sawtooth', from: 170, to: 30, ms: 560, gain: 0.5 },
+    { type: 'tone', wave: 'triangle', from: 820, to: 560, ms: 70, gain: 0.3, delayMs: 70 },
+  ],
+  dinoFlame: [
+    { type: 'tone', wave: 'sawtooth', from: 60, to: 150, ms: 260, gain: 0.45 },
+    { type: 'noise', filter: 'bandpass', from: 300, to: 2600, q: 0.6, ms: 820, gain: 1, attackMs: 70 },
+    { type: 'noise', filter: 'lowpass', from: 600, to: 90, ms: 820, gain: 0.7 },
+    { type: 'tone', wave: 'sawtooth', from: 120, to: 32, ms: 720, gain: 0.45, delayMs: 120 },
+  ],
+  /** 회전 드릴: 모터가 돌며 바위를 가는 소리 */
+  skillDrill: [
+    { type: 'tone', wave: 'sawtooth', from: 130, to: 420, ms: 620, gain: 0.3, attackMs: 40, holdMs: 300 },
+    { type: 'tone', wave: 'square', from: 65, to: 210, ms: 620, gain: 0.2, attackMs: 40, holdMs: 300 },
+    { type: 'noise', filter: 'bandpass', from: 900, to: 2600, q: 0.8, ms: 640, gain: 0.6, holdMs: 320 },
+    { type: 'noise', filter: 'lowpass', from: 1800, to: 90, ms: 420, gain: 0.7, delayMs: 480 },
+  ],
+  skillHeal: [
+    { type: 'tone', wave: 'sine', from: 523, to: 523, ms: 220, gain: 0.24 },
+    { type: 'tone', wave: 'sine', from: 659, to: 659, ms: 220, gain: 0.24, delayMs: 90 },
+    { type: 'tone', wave: 'sine', from: 784, to: 784, ms: 240, gain: 0.24, delayMs: 180 },
+    { type: 'tone', wave: 'sine', from: 1047, to: 1047, ms: 480, gain: 0.26, delayMs: 270 },
+  ],
+  skillSlash: [
+    { type: 'noise', filter: 'bandpass', from: 900, to: 6500, q: 1.1, ms: 240, gain: 0.75, attackMs: 60 },
+    { type: 'tone', wave: 'triangle', from: 2300, to: 1500, ms: 420, gain: 0.26, delayMs: 110 },
+    { type: 'tone', wave: 'sine', from: 180, to: 40, ms: 380, gain: 0.7, delayMs: 120 },
+  ],
   enemyDefeated: [
     { type: 'tone', wave: 'sawtooth', from: 280, to: 36, ms: 750, gain: 0.36 },
     { type: 'noise', filter: 'lowpass', from: 1500, to: 100, ms: 600, gain: 0.55 },

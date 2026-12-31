@@ -118,7 +118,7 @@ describe('점수 등록', () => {
     ['줄바꿈 닉네임', { nickname: '광부\n왕' }, 'invalid_nickname'],
     ['글자 방향을 뒤집는 닉네임', { nickname: '광부\u202e왕' }, 'invalid_nickname'],
     ['잘못된 판 번호', { runId: '1' }, 'invalid_request'],
-    ['아직 없는 규칙 버전', { rulesVersion: 4 }, 'invalid_request'],
+    ['아직 없는 규칙 버전', { rulesVersion: 5 }, 'invalid_request'],
     ['0번 규칙 버전', { rulesVersion: 0 }, 'invalid_request'],
     ['글자로 된 규칙 버전', { rulesVersion: '2' }, 'invalid_request'],
     ['다이아 여부 없음', { hasDiamond: undefined }, 'invalid_request'],

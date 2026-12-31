@@ -9,7 +9,7 @@ export const LIMITS = {
   maxMetersPerSecond: 12,
   diamondDepthOver: 1000,
   maxPlayMs: 86_400_000,
-  latestRulesVersion: 3,
+  latestRulesVersion: 4,
 } as const;
 
 /** 규칙 버전을 보내지 않는 이전 화면의 기록 */

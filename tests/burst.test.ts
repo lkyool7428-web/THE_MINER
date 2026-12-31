@@ -267,7 +267,7 @@ describe('건너뛰지 않기', () => {
         tick(run, 100);
         if (run.enemy) {
           met.push(run.depth);
-          if (![expected, 500, 1000].includes(run.depth)) skipped.push(run.depth);
+          if (![expected, 500, 750, 1000].includes(run.depth)) skipped.push(run.depth);
           run.enemy.hp = 1;
           while (run.enemy) tap(run, rng);
         } else if (run.depth >= expected) {
@@ -276,6 +276,7 @@ describe('건너뛰지 않기', () => {
       }
       expect(skipped).toEqual([]);
       expect(met).toContain(500);
+      expect(met).toContain(750);
       expect(met).toContain(1000);
       expect(run.hasDiamond).toBe(true);
     }

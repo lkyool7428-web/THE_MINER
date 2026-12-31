@@ -1,4 +1,4 @@
-import { CENTIPEDE, COMBAT, DIAMOND, RULES_V2, type GearTier } from '../config/balance';
+import { CENTIPEDE, COMBAT, DIAMOND, RULES_V2, type GearTier, type SkillKind } from '../config/balance';
 import {
   countMiningHit,
   createBurstState,
@@ -43,6 +43,13 @@ import {
 } from './mining';
 import type { Rng } from './rng';
 import {
+  createSkillState,
+  getGained,
+  getSkillStatus,
+  paySkill,
+  type SkillState,
+} from './skills';
+import {
   addTime,
   createTimeState,
   getKillTimeBonus,
@@ -51,7 +58,7 @@ import {
 } from './timeLimit';
 
 /** 한 판의 전체 상태 */
-export interface RunState extends MiningState, BurstState, TimeState {
+export interface RunState extends MiningState, BurstState, TimeState, SkillState {
   hp: number;
   /** 제작 창이 열린 시간을 뺀 실제 진행 시간 */
   playMs: number;
@@ -102,16 +109,29 @@ export type TapResult =
       readonly swordWear: WearResult;
       /** 이번 공격으로 적이 분노했는지 */
       readonly enraged: boolean;
-      readonly defeated: {
-        readonly kind: EnemyKind;
-        readonly healed: number;
-        readonly timeBonusMs: number;
-      } | null;
+      readonly defeated: Defeated | null;
+    };
+
+/** 처치한 적과 그 보상 */
+export interface Defeated {
+  readonly kind: EnemyKind;
+  readonly healed: number;
+  readonly timeBonusMs: number;
+}
+
+export type SkillResult =
+  | { readonly type: 'drill'; readonly fallen: number; readonly gained: Readonly<Materials> }
+  | { readonly type: 'heal'; readonly healed: number }
+  | {
+      readonly type: 'slash';
+      readonly damage: number;
+      readonly enraged: boolean;
+      readonly defeated: Defeated | null;
     };
 
 export interface EnemyAttack {
   readonly damage: number;
-  /** 용의 화염 공격인지 */
+  /** 화염 공격인지 */
   readonly flame: boolean;
   readonly armorWear: WearResult;
 }
@@ -122,6 +142,7 @@ export function createRun(rng: Rng, setup?: RunSetup): RunState {
     ...createMiningState(rng, depth),
     ...createBurstState(),
     ...createTimeState(),
+    ...createSkillState(),
     hp: COMBAT.playerMaxHp,
     playMs: 0,
     enemy: null,
@@ -155,6 +176,25 @@ export function tap(run: RunState, rng: Rng): TapResult | null {
   return { type: 'mine', hit: mine(run, rng) };
 }
 
+/** 스킬 하나를 쓴다. 지금 쓸 수 없으면 아무것도 바꾸지 않고 null */
+export function useSkill(run: RunState, kind: SkillKind, rng: Rng): SkillResult | null {
+  if (isOver(run) || getSkillStatus(run, kind) !== 'ok') return null;
+  paySkill(run, kind);
+  const { skills } = RULES_V2;
+  if (kind === 'heal') return { type: 'heal', healed: heal(run, skills.heal.hp) };
+  if (kind === 'drill') {
+    const startDepth = run.depth;
+    const before = { ...run.materials };
+    fall(run, startDepth + skills.drill.blocks, run.gear.pickaxe.tier, rng);
+    const gained = getGained(before, run.materials);
+    return { type: 'drill', fallen: run.depth - startDepth, gained };
+  }
+  const { enemy } = run;
+  if (!enemy) return null;
+  const damage = enemy.maxHp * skills.slash.maxHpRatio;
+  return { type: 'slash', damage, ...damageEnemy(run, enemy, damage) };
+}
+
 function mine(run: RunState, rng: Rng): MineResult {
   const startDepth = run.depth;
   const before = { ...run.materials };
@@ -181,11 +221,7 @@ function mine(run: RunState, rng: Rng): MineResult {
     const distance = Math.max(chainBlocks, isSpecial(kind) ? getFallMeters(kind) : 0);
     fall(run, startDepth + distance, tier, rng);
   }
-  const gained: Materials = {
-    stone: run.materials.stone - before.stone,
-    silver: run.materials.silver - before.silver,
-    gold: run.materials.gold - before.gold,
-  };
+  const gained = getGained(before, run.materials);
   const fallen = run.depth - startDepth;
   return { ...hit, critical, feverStarted, chainBlocks, special, fallen, gained, timeBonusMs };
 }
@@ -268,12 +304,18 @@ function attackEnemy(run: RunState, enemy: Enemy, rng: Rng): TapResult {
   const damage =
     getSwordAttack(run.gear.sword.tier) * getOverdriveMultiplier(run.gear, 'sword') * critical;
   const swordWear = wearGear(run.gear, 'sword');
+  return { type: 'attack', damage, critical, swordWear, ...damageEnemy(run, enemy, damage) };
+}
+
+/** 적의 체력을 깎고, 쓰러뜨렸으면 보상을 준다 */
+function damageEnemy(
+  run: RunState,
+  enemy: Enemy,
+  damage: number,
+): { readonly enraged: boolean; readonly defeated: Defeated | null } {
   const wasEnraged = isEnraged(enemy);
   enemy.hp = Math.max(0, enemy.hp - damage);
-  if (enemy.hp > 0) {
-    const enraged = !wasEnraged && isEnraged(enemy);
-    return { type: 'attack', damage, critical, swordWear, enraged, defeated: null };
-  }
+  if (enemy.hp > 0) return { enraged: !wasEnraged && isEnraged(enemy), defeated: null };
 
   const healed = heal(run, getHealOnKill(enemy.kind));
   const timeBonusMs = getKillTimeBonus(enemy.kind);
@@ -281,12 +323,5 @@ function attackEnemy(run: RunState, enemy: Enemy, rng: Rng): TapResult {
   run.enemy = null;
   // 1,000m의 용을 이겨야 다이아몬드 블록이 나온다
   if (run.depth === DIAMOND.depth) run.block = createDiamondBlock();
-  return {
-    type: 'attack',
-    damage,
-    critical,
-    swordWear,
-    enraged: false,
-    defeated: { kind: enemy.kind, healed, timeBonusMs },
-  };
+  return { enraged: false, defeated: { kind: enemy.kind, healed, timeBonusMs } };
 }

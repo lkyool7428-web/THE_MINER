@@ -1,10 +1,10 @@
 import * as Phaser from 'phaser';
 import { SCREEN } from '../config/balance';
-import { COLORS, DAMAGE_TEXT, ENEMY, MINER, REDUCED, WORLD } from '../config/theme';
+import { COLORS, DAMAGE_TEXT, ENEMY, MINER, REDUCED, SKILL_EFFECT, WORLD } from '../config/theme';
 import { isAttackWarning, isEnraged, isFlameNext, type Enemy, type EnemyKind } from '../core/combat';
 import { getSettings } from '../services/settings';
 import { TEXTURE } from './art/textures';
-import { createCentipede, createDragon, type Rig } from './enemyRigs';
+import { createCentipede, createDino, createDragon, type Rig } from './enemyRigs';
 import { FloatingText } from './FloatingText';
 import { ENEMY_NAMES } from './labels';
 import { addText } from './view';
@@ -30,6 +30,8 @@ export class EnemyView {
   private readonly damageText: FloatingText;
   /** 광부 쪽으로 뿜는 불덩이 */
   private readonly puffs: readonly Phaser.GameObjects.Image[];
+  /** 적을 가르고 지나가는 황금 검기 */
+  private readonly slash: Phaser.GameObjects.Image;
 
   private kind: EnemyKind = 'centipede';
   private enraged = false;
@@ -59,9 +61,13 @@ export class EnemyView {
       .image(0, 0, TEXTURE.glow)
       .setBlendMode(Phaser.BlendModes.ADD)
       .setDisplaySize(ENEMY.glowWidth * 1.5, ENEMY.glowHeight * 1.7);
-    this.rigs = { centipede: createCentipede(scene), dragon: createDragon(scene) };
+    this.rigs = {
+      centipede: createCentipede(scene),
+      dragon: createDragon(scene),
+      dino: createDino(scene),
+    };
     this.body = scene.add
-      .container(CENTER_X, ENEMY.y, [this.aura, this.rigs.centipede.root, this.rigs.dragon.root])
+      .container(CENTER_X, ENEMY.y, [this.aura, ...Object.values(this.rigs).map(({ root }) => root)])
       .setScale(ENEMY.scale);
     this.warning = addText(scene, ENEMY.warningX, ENEMY.warningY, '!', 48, COLORS.dangerText);
     this.warning.setStroke('#1b1410', 6);
@@ -82,6 +88,10 @@ export class EnemyView {
         .setBlendMode(Phaser.BlendModes.ADD)
         .setVisible(false),
     );
+    this.slash = scene.add
+      .image(CENTER_X, ENEMY.y, TEXTURE.skill('slash'))
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setVisible(false);
     this.damageText = new FloatingText(scene, ENEMY.damageY, ENEMY.damageRise, ENEMY.damageMs, ENEMY.damageX);
   }
 
@@ -131,10 +141,8 @@ export class EnemyView {
     const hurt = this.hurtLeftMs / ENEMY.hurtMs;
     // 순식간에 덮쳤다가 천천히 물러난다
     const lunge = Math.sin(Math.PI * (this.lungeLeftMs / ENEMY.lungeMs) ** 2);
-    for (const kind of ['centipede', 'dragon'] as const) {
-      this.rigs[kind].root.setVisible(kind === this.kind);
-    }
     const rig = this.rigs[this.kind];
+    for (const other of Object.values(this.rigs)) other.root.setVisible(other === rig);
     rig.apply({
       time: this.time,
       windup: this.windup,
@@ -160,6 +168,35 @@ export class EnemyView {
     }
     this.hurtLeftMs = ENEMY.hurtMs;
     this.wasCritical = critical > 1;
+  }
+
+  /** 황금 검기가 비스듬히 커지며 적을 가른다 */
+  playSlash(damage: number): void {
+    const { ms, size, textSize, angle } = SKILL_EFFECT.slash;
+    this.damageText.show(`${Math.round(damage)}!`, COLORS.criticalText, {
+      size: textSize,
+      ms: DAMAGE_TEXT.criticalMs,
+    });
+    this.hurtLeftMs = ENEMY.hurtMs;
+    this.wasCritical = true;
+    const { tweens } = this.slash.scene;
+    const scale = size / this.slash.width;
+    tweens.killTweensOf(this.slash);
+    this.slash
+      .setVisible(true)
+      .setAlpha(1)
+      .setAngle(-angle)
+      .setY(ENEMY.y - 40)
+      .setScale(scale * 0.5);
+    tweens.add({
+      targets: this.slash,
+      scale,
+      angle,
+      y: ENEMY.y + 34,
+      alpha: { value: 0, ease: 'Quad.easeIn' },
+      duration: ms,
+      onComplete: () => this.slash.setVisible(false),
+    });
   }
 
   playAttack(flame: boolean): void {
@@ -202,7 +239,9 @@ export class EnemyView {
     this.flameLeftMs -= deltaMs;
     const elapsed = 1 - Math.max(0, this.flameLeftMs) / ENEMY.flameMs;
     const strength = getSettings().reduceFlash ? REDUCED.flameAlpha : 1;
-    const fromY = ENEMY.y - 14;
+    const { mouth } = this.rigs[this.kind];
+    const fromX = CENTER_X + mouth[0] * ENEMY.scale;
+    const fromY = ENEMY.y + mouth[1] * ENEMY.scale;
     const toY = WORLD.groundY - 62;
     this.puffs.forEach((puff, i) => {
       const progress = (elapsed - (i / this.puffs.length) * 0.5) / 0.5;
@@ -212,7 +251,7 @@ export class EnemyView {
       const spread = Math.sin(i * 2.4) * 46 * progress;
       const size = 26 + progress * 74;
       puff
-        .setPosition(CENTER_X + (MINER.x - CENTER_X) * progress + spread, fromY + (toY - fromY) * progress)
+        .setPosition(fromX + (MINER.x - fromX) * progress + spread, fromY + (toY - fromY) * progress)
         .setDisplaySize(size, size)
         .setAlpha((1 - progress ** 3) * strength);
     });

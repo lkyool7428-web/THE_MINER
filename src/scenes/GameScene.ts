@@ -1,7 +1,9 @@
 import * as Phaser from 'phaser';
-import { REQUIRED_PICKAXE, RULES_V2, type Material } from '../config/balance';
+import { REQUIRED_PICKAXE, RULES_V2, type Material, type SkillKind } from '../config/balance';
 import { COLORS, NOTICE, REDUCED, RESULT, RENDER_SCALE, SHAKE } from '../config/theme';
+import type { SoundName } from '../config/sound';
 import { isFever } from '../core/burst';
+import type { EnemyKind } from '../core/combat';
 import { craft, isOverdrive, repair, type GearSlot, type WearResult } from '../core/gear';
 import { GameClock } from '../core/gameClock';
 import { createGoals, GoalTracker } from '../core/goals';
@@ -14,12 +16,16 @@ import {
   isOver,
   tap,
   tick,
+  useSkill,
+  type Defeated,
   type EnemyAttack,
   type MineResult,
   type RunSetup,
   type RunState,
+  type SkillResult,
   type TapResult,
 } from '../core/run';
+import { getSkillKey } from '../core/skillKey';
 import { isNewSpacePress, isSpaceKey } from '../core/spaceKey';
 import { TapLimiter } from '../core/tapLimiter';
 import { getSecondsLeft } from '../core/timeLimit';
@@ -33,9 +39,10 @@ import { GearBar } from '../ui/GearBar';
 import { GoalView } from '../ui/GoalView';
 import { GuideWindow } from '../ui/GuideWindow';
 import { Hud } from '../ui/Hud';
-import { ENEMY_NAMES, formatGained, getGearName, SLOT_NAMES } from '../ui/labels';
+import { ENEMY_NAMES, formatGained, getGearName, SKILL_LABELS, SLOT_NAMES } from '../ui/labels';
 import { LayerBanner } from '../ui/LayerBanner';
 import { MineView } from '../ui/MineView';
+import { SkillBar } from '../ui/SkillBar';
 import { TimerView } from '../ui/TimerView';
 import { setupCamera } from '../ui/view';
 import { createRunId, fetchRanking, type RankingEntry } from '../services/ranking';
@@ -43,6 +50,12 @@ import { getSettings } from '../services/settings';
 import { playCriticalSound, playHitSound, playSound, setMusic } from '../services/sound';
 import { hasSeenGuide, loadBest, markGuideSeen } from '../services/storage';
 import type { ResultData } from './ResultScene';
+
+const ENEMY_SOUNDS: Readonly<Record<EnemyKind, { attack: SoundName; flame: SoundName }>> = {
+  centipede: { attack: 'centipedeAttack', flame: 'centipedeAttack' },
+  dragon: { attack: 'dragonAttack', flame: 'dragonFlame' },
+  dino: { attack: 'dinoAttack', flame: 'dinoFlame' },
+};
 
 export class GameScene extends Phaser.Scene {
   private rng!: Rng;
@@ -56,6 +69,7 @@ export class GameScene extends Phaser.Scene {
   private timer!: TimerView;
   private burstBar!: BurstBar;
   private gearBar!: GearBar;
+  private skillBar!: SkillBar;
   private craftWindow!: CraftWindow;
   private notice!: FloatingText;
   private goals!: GoalTracker;
@@ -94,6 +108,7 @@ export class GameScene extends Phaser.Scene {
       },
       (slot) => this.repairGear(slot),
     );
+    this.skillBar = new SkillBar(this, (kind) => this.castSkill(kind));
     // 테스트 설정으로 시작한 판은 랭킹과 최고 기록에 남지 않는다
     if (import.meta.env.DEV && this.setup) addDevPanel(this, this.run, () => this.hit());
     this.goals = new GoalTracker(this.run.depth);
@@ -117,6 +132,8 @@ export class GameScene extends Phaser.Scene {
 
     // 이 화면을 떠나면 함께 없애서 닉네임 입력 같은 다른 화면의 스페이스바를 건드리지 않는다
     const onKeyDown = (event: KeyboardEvent) => {
+      const skill = getSkillKey(event);
+      if (skill) this.castSkill(skill);
       if (!isSpaceKey(event)) return;
       event.preventDefault();
       if (isNewSpacePress(event)) this.handleTap();
@@ -178,6 +195,7 @@ export class GameScene extends Phaser.Scene {
       this.mine.updateFever(this.run);
       this.burstBar.update(this.run);
       this.timer.update(this.run);
+      this.skillBar.update(this.run);
     }
     this.finishIfOver();
   }
@@ -219,6 +237,23 @@ export class GameScene extends Phaser.Scene {
     else this.showPlayerAttack(result);
     const bonusMs =
       result.type === 'mine' ? result.hit.timeBonusMs : (result.defeated?.timeBonusMs ?? 0);
+    this.finishAction(bonusMs, secondsBefore);
+  }
+
+  /** 버튼이나 숫자 키로 스킬을 쓴다. 쓸 수 없으면 아무 일도 없다 */
+  private castSkill(kind: SkillKind): void {
+    if (this.isWindowOpen) return;
+    const { depth, enemy } = this.run;
+    const secondsBefore = getSecondsLeft(this.run);
+    const result = useSkill(this.run, kind, this.rng);
+    if (!result) return;
+    this.showSkill(kind, result, depth, enemy?.kind ?? null);
+    const bonusMs = result.type === 'slash' ? (result.defeated?.timeBonusMs ?? 0) : 0;
+    this.finishAction(bonusMs, secondsBefore);
+  }
+
+  /** 때리거나 스킬을 쓴 뒤에 함께 처리할 일 */
+  private finishAction(bonusMs: number, secondsBefore: number): void {
     if (bonusMs > 0) this.timer.playBonus(getSecondsLeft(this.run) - secondsBefore);
     const passed = this.goals.advance(this.run.depth);
     if (passed) {
@@ -240,8 +275,47 @@ export class GameScene extends Phaser.Scene {
     this.showGain(hit);
     this.showBurst(hit);
     // 함께 일어난 일 가운데 가장 급한 소식이 남게 마지막에 알린다
-    if (this.run.enemy) {
-      this.notice.show(`${ENEMY_NAMES[this.run.enemy.kind]} 등장!`, COLORS.dangerText);
+    this.showArrival();
+  }
+
+  private showArrival(): void {
+    if (!this.run.enemy) return;
+    this.notice.show(`${ENEMY_NAMES[this.run.enemy.kind]} 등장!`, COLORS.dangerText);
+  }
+
+  /** depth와 enemy는 쓰기 전의 깊이와 싸우던 적 */
+  private showSkill(
+    kind: SkillKind,
+    result: SkillResult,
+    depth: number,
+    enemy: EnemyKind | null,
+  ): void {
+    const { name } = SKILL_LABELS[kind];
+    switch (result.type) {
+      case 'drill': {
+        playSound('skillDrill');
+        this.mine.playDrill(result.fallen, depth);
+        this.shake('drill');
+        this.notice.show(`${name}! ${result.fallen}칸`, COLORS.warnText);
+        const message = formatGained(result.gained);
+        if (message) this.mine.showPopup(message, COLORS.text);
+        this.showArrival();
+        return;
+      }
+      case 'heal':
+        playSound('skillHeal');
+        this.mine.playHeal();
+        this.notice.show(`${name}! 체력 +${result.healed}`, COLORS.healText);
+        return;
+      case 'slash':
+        if (!enemy) return;
+        playSound('skillSlash');
+        this.mine.playSwing();
+        this.enemyView.playSlash(result.damage);
+        this.mine.playEnemyShards(enemy, true);
+        this.shake('slash');
+        this.notice.show(`${name}!`, COLORS.warnText);
+        this.showEnemyChange(result.enraged, result.defeated);
     }
   }
 
@@ -293,18 +367,24 @@ export class GameScene extends Phaser.Scene {
   private showPlayerAttack(result: Extract<TapResult, { type: 'attack' }>): void {
     this.mine.playSwing();
     this.enemyView.playHurt(result.damage, result.critical);
-    this.mine.playEnemyShards(result.defeated !== null);
+    const enemyKind = result.defeated?.kind ?? this.run.enemy?.kind;
+    if (enemyKind) this.mine.playEnemyShards(enemyKind, result.defeated !== null);
     this.shake(result.critical > 1 ? 'critical' : 'hit');
     playSound('enemyHurt');
     if (result.critical > 1) playCriticalSound(result.critical);
-    if (result.defeated) playSound('enemyDefeated');
     this.showWear('sword', result.swordWear);
-    if (result.enraged && this.run.enemy) {
+    this.showEnemyChange(result.enraged, result.defeated);
+  }
+
+  /** 적이 분노하거나 쓰러진 것을 알린다 */
+  private showEnemyChange(enraged: boolean, defeated: Defeated | null): void {
+    if (enraged && this.run.enemy) {
       this.notice.show(`${ENEMY_NAMES[this.run.enemy.kind]} 분노! 공격이 빨라져요`, COLORS.dangerText);
     }
-    if (result.defeated) {
+    if (defeated) {
+      playSound('enemyDefeated');
       this.enemyView.playDeath();
-      const { kind, healed } = result.defeated;
+      const { kind, healed } = defeated;
       this.notice.show(`${ENEMY_NAMES[kind]} 처치!`, COLORS.warnText);
       if (healed > 0) this.mine.showPopup(`체력 +${healed}`, COLORS.healText);
     }
@@ -312,8 +392,8 @@ export class GameScene extends Phaser.Scene {
 
   private showEnemyAttack({ damage, flame, armorWear }: EnemyAttack): void {
     this.enemyView.playAttack(flame);
-    const isDragon = this.run.enemy?.kind === 'dragon';
-    playSound(flame ? 'dragonFlame' : isDragon ? 'dragonAttack' : 'centipedeAttack');
+    const sounds = ENEMY_SOUNDS[this.run.enemy?.kind ?? 'centipede'];
+    playSound(flame ? sounds.flame : sounds.attack);
     this.mine.showPopup(
       flame ? `화염 -${damage}` : `-${damage}`,
       flame ? COLORS.flameText : COLORS.dangerText,
@@ -406,6 +486,7 @@ export class GameScene extends Phaser.Scene {
     this.timer.update(this.run);
     this.burstBar.update(this.run);
     this.gearBar.update(this.run);
+    this.skillBar.update(this.run);
     this.layerBanner.update(this.run.depth);
     this.goalView.update(this.goals, this.run.depth);
   }

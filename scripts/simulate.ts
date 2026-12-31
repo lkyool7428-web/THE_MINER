@@ -1,7 +1,7 @@
-import { GEAR_TIERS, type Material } from '../src/config/balance';
+import { BALANCE_CHECK, COMBAT, GEAR_TIERS, RULES_V2, type Material } from '../src/config/balance';
 import { craft, getMaxDurability, repair, type GearSlot } from '../src/core/gear';
-import { createRng } from '../src/core/rng';
-import { claimEnd, createRun, isOver, tap, tick, type RunState } from '../src/core/run';
+import { createRng, type Rng } from '../src/core/rng';
+import { claimEnd, createRun, isOver, tap, tick, useSkill, type RunState } from '../src/core/run';
 
 const SLOTS: readonly GearSlot[] = ['pickaxe', 'sword', 'armor'];
 /** 높은 등급부터 */
@@ -26,20 +26,37 @@ export interface PlayResult {
 /**
  * 한 판을 자동으로 끝까지 한다. 일정한 간격으로 누르고, 만들 수 있는 가장 높은 등급을
  * 바로 만들며, 내구도가 repairRatio 이하가 되면 바로 수리한다.
+ * 금 장비를 한 번 다 갖춘 뒤부터 남는 자원으로 스킬을 쓴다.
  * 제작 창에서는 시간이 멈추므로 제작에 걸리는 시간은 없다고 본다.
  */
 export function playOnce({ tapsPerSecond, seed, repairRatio }: PlayOptions): PlayResult {
   const rng = createRng(seed);
   const run = createRun(rng);
   const intervalMs = 1000 / tapsPerSecond;
+  let hasFullGold = false;
   while (!isOver(run)) {
     tick(run, intervalMs);
-    if (repairRatio !== null) manageGear(run, repairRatio);
+    if (repairRatio !== null) {
+      manageGear(run, repairRatio);
+      hasFullGold ||= SLOTS.every((slot) => run.gear[slot].tier === 'gold');
+      if (hasFullGold) useSkills(run, rng);
+    }
     tap(run, rng);
   }
   const reason = claimEnd(run) ?? 'time';
   const { depth, hasDiamond, playMs, enemy } = run;
   return { depth, hasDiamond, playMs, reason, fighting: enemy !== null };
+}
+
+/** 효과를 거의 다 볼 수 있을 때만 쓴다 */
+function useSkills(run: RunState, rng: Rng): void {
+  const { heal, slash } = RULES_V2.skills;
+  if (run.hp <= COMBAT.playerMaxHp - heal.hp) useSkill(run, 'heal', rng);
+  const { enemy } = run;
+  if (enemy && enemy.hp > enemy.maxHp * slash.maxHpRatio * BALANCE_CHECK.slashWorthRatio) {
+    useSkill(run, 'slash', rng);
+  }
+  useSkill(run, 'drill', rng);
 }
 
 function manageGear({ gear, materials }: RunState, repairRatio: number): void {

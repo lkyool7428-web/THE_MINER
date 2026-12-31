@@ -1,6 +1,6 @@
 import * as Phaser from 'phaser';
 import { RULES_V2 } from '../config/balance';
-import { COLORS, MINER, WORLD } from '../config/theme';
+import { COLORS, MINER, SKILL_EFFECT, WORLD } from '../config/theme';
 import { getGearCrackStage, isOverdrive, type Gear } from '../core/gear';
 import {
   ARM_FRAME,
@@ -11,6 +11,7 @@ import {
   SHOULDER,
   TOOL_FRAME,
 } from './art/minerArt';
+import { SKILL_ART } from './art/skillArt';
 import { TEXTURE, type ArmorPart } from './art/textures';
 
 interface Frame {
@@ -37,11 +38,19 @@ export class MinerView {
   private readonly tool: Phaser.GameObjects.Image;
   private readonly toolGlow: Phaser.GameObjects.Image;
   private readonly armor: Readonly<Record<ArmorPart, Phaser.GameObjects.Image>>;
+  private readonly root: Phaser.GameObjects.Container;
+  /** 회전 드릴을 쓰는 동안 발밑에 보이는 날 */
+  private readonly drill: Phaser.GameObjects.Image;
 
   constructor(
     private readonly scene: Phaser.Scene,
-    { x, y, scale }: Placement = { x: MINER.x, y: WORLD.groundY, scale: WORLD.minerScale },
+    private readonly placement: Placement = {
+      x: MINER.x,
+      y: WORLD.groundY,
+      scale: WORLD.minerScale,
+    },
   ) {
+    const { x, y, scale } = placement;
     const place = (key: string, frame: Frame, origin = { x: 0, y: 0 }) =>
       scene.add
         .image(frame.left - origin.x, frame.top - origin.y, key)
@@ -77,8 +86,11 @@ export class MinerView {
       .setBlendMode(Phaser.BlendModes.ADD)
       .setDisplaySize(MINER.lampGlow, MINER.lampGlow)
       .setAlpha(0.8);
-    scene.add
+    const { frame } = SKILL_ART.drill;
+    this.drill = place(TEXTURE.skill('drill'), frame).setVisible(false);
+    this.root = scene.add
       .container(x, y, [
+        this.drill,
         this.arms[0],
         place(TEXTURE.minerBody, MINER_FRAME),
         this.armor.body,
@@ -114,6 +126,26 @@ export class MinerView {
     this.toolGlow
       .setVisible(heatedNow || isOverdrive(gear, slot))
       .setTint(heatedNow ? COLORS.heated : COLORS.overdrive);
+  }
+
+  /** 팽이처럼 돌며 드릴로 파고든다. 옆으로 납작해졌다 뒤집히는 모습으로 도는 느낌을 낸다 */
+  spin(): void {
+    const { spins, spinMs } = SKILL_EFFECT.drill;
+    const { scale } = this.placement;
+    this.scene.tweens.killTweensOf(this.root);
+    this.drill.setVisible(true);
+    this.scene.tweens.addCounter({
+      from: 0,
+      to: spins * Math.PI * 2,
+      duration: spinMs,
+      onUpdate: (tween) => {
+        this.root.scaleX = Math.cos(tween.getValue() ?? 0) * scale;
+      },
+      onComplete: () => {
+        this.root.scaleX = scale;
+        this.drill.setVisible(false);
+      },
+    });
   }
 
   swing(fever: boolean): void {

@@ -1,3 +1,4 @@
+import type { EnemyKind } from '../../core/combat';
 import { Painter, type Material, type Part } from './painter';
 import { blob, box, ellipse, limb, polygon, type Point } from './shapes';
 
@@ -19,8 +20,14 @@ export type EnemyPart =
   | 'dragon-body'
   | 'dragon-head'
   | 'dragon-jaw'
+  | 'dino-vertebra'
+  | 'dino-ribs'
+  | 'dino-arm'
+  | 'dino-leg'
+  | 'dino-skull'
+  | 'dino-jaw'
   | EyePart;
-type EyePart = `${'centipede' | 'dragon'}-eyes-${'calm' | 'rage' | 'hurt'}`;
+type EyePart = `${EnemyKind}-eyes-${'calm' | 'rage' | 'hurt'}`;
 
 const LINE = { outline: 1.1, shadow: 3 } as const;
 
@@ -76,6 +83,132 @@ const CENTIPEDE_EYES = [[-9, -5, 4.6, 5], [9, -5, 4.6, 5]] as const;
 const DRAGON_EYES = [[-16, -15, 6, 4.8], [16, -15, 6, 4.8]] as const;
 const CENTIPEDE_EYE_FRAME: Frame = { left: -20, top: -17, width: 40, height: 24 };
 const DRAGON_EYE_FRAME: Frame = { left: -30, top: -29, width: 60, height: 28 };
+
+const DINO_LINE = { outline: 1, shadow: 2.4 } as const;
+const FOSSIL: Material = { color: 0xd8c59a, mottle: 0.45, mottleScale: 0.14, bump: 0.7, bumpScale: 0.4, gloss: 0.12 };
+const FOSSIL_DARK: Material = { ...FOSSIL, color: 0x8f7a54 };
+const TOOTH: Material = { color: 0xf3ead0, mottle: 0.15, gloss: 0.35 };
+const HOLLOW: Material = { color: 0x24090a, emission: 1 };
+const EMBER: Material = { color: 0xff3a14, emission: 1 };
+const EMBER_DIM: Material = { color: 0x8a1a0c, emission: 1 };
+const DINO_EYE: Point = [-19, -23];
+const DINO_EYE_FRAME: Frame = { left: -31, top: -35, width: 24, height: 22 };
+
+/** 눈동자 없이 눈구멍 안에서 타오르는 붉은 빛 */
+function dinoEye(mood: 'calm' | 'rage' | 'hurt'): readonly Part[] {
+  const [x, y] = DINO_EYE;
+  if (mood === 'hurt') return [ellipse(x, y, 3.4, 1.6, EMBER_DIM)];
+  const size = mood === 'rage' ? 6.6 : 4.6;
+  return [
+    ellipse(x, y, size, size * 0.9, EMBER),
+    ellipse(x - 0.6, y, size * 0.45, size * 0.42, EYE_CORE),
+  ];
+}
+
+function teeth(xs: readonly number[], baseY: number, length: number): readonly Part[] {
+  return xs.map((x, i) =>
+    polygon([[x - 2.7, baseY], [x + 2.7, baseY], [x + 0.6, baseY + length * (i % 2 ? 0.72 : 1)]], TOOTH, {
+      round: 1.8,
+      outline: 0.6,
+    }),
+  );
+}
+
+/** 왼쪽을 바라보는 티라노사우루스의 화석. 머리와 턱은 턱관절, 다리와 팔은 몸에 붙는 곳이 (0, 0)이다 */
+const DINO_ART = {
+  'dino-vertebra': {
+    frame: { left: -8, top: -15, width: 16, height: 26 },
+    parts: () => [
+      limb([0, -3], [2.4, -12.6], 2.6, 1.3, FOSSIL_DARK, { outline: 0.8 }),
+      limb([0, 3], [2, 9], 2, 0.9, FOSSIL_DARK, { outline: 0.8 }),
+      box(0, 0, 5.6, 4.8, 2.4, FOSSIL, DINO_LINE),
+    ],
+  },
+  // 등뼈, 갈비뼈, 골반. 갈비뼈 사이는 비어 있어 안쪽의 빛이 비친다
+  'dino-ribs': {
+    frame: { left: -10, top: -20, width: 92, height: 66 },
+    parts: () => [
+      ...[0, 1, 2, 3, 4, 5, 6].flatMap((i) => {
+        const x = 4 + i * 7.6;
+        const long = 34 - Math.abs(i - 2) * 4.2;
+        const curve: readonly Point[] = [[x, 2], [x + 5, long * 0.45], [x + 1.4, long * 0.85], [x - 5, long]];
+        return curve.slice(1).map((to, step) =>
+          limb(curve[step] ?? to, to, 2.6 - step * 0.45, 2.2 - step * 0.45, FOSSIL, { outline: 0.8, shadow: 1.4 }),
+        );
+      }),
+      limb([1, 35], [22, 31], 2.2, 1.4, FOSSIL_DARK, { outline: 0.8 }),
+      // 골반과 아래로 뻗은 두 뼈
+      limb([64, 4], [56, 24], 4, 3, FOSSIL_DARK, DINO_LINE),
+      limb([68, 4], [76, 22], 3.6, 2, FOSSIL_DARK, DINO_LINE),
+      blob([[60, -3, 9], [70, -3, 8]], FOSSIL, { ...DINO_LINE, round: 8 }),
+      ellipse(65, 1, 3.4, 3, HOLLOW),
+      ...[0, 1, 2, 3, 4, 5, 6, 7].flatMap((i) => [
+        limb([i * 7.6, -3], [i * 7.6 + 2.4, -15 + Math.abs(i - 3)], 2.8, 1.5, FOSSIL_DARK, { outline: 0.8 }),
+        box(i * 7.6, 0, 4.6, 4.6, 2.4, FOSSIL, { outline: 0.9, shadow: 1.6 }),
+      ]),
+    ],
+  },
+  'dino-arm': {
+    frame: { left: -22, top: -5, width: 28, height: 28 },
+    parts: () => [
+      limb([0, 0], [-3, 9], 2.6, 2, FOSSIL, DINO_LINE),
+      limb([-3, 9], [-12, 12], 2, 1.6, FOSSIL, DINO_LINE),
+      limb([-12, 12], [-18, 11], 1.4, 0.5, TOOTH, { outline: 0.6 }),
+      limb([-12, 12], [-16, 18], 1.4, 0.5, TOOTH, { outline: 0.6 }),
+    ],
+  },
+  'dino-leg': {
+    frame: { left: -30, top: -9, width: 46, height: 80 },
+    parts: () => [
+      limb([0, 0], [-11, 25], 5, 4, FOSSIL, DINO_LINE),
+      limb([-11, 25], [5, 45], 4, 2.6, FOSSIL, DINO_LINE),
+      limb([-7, 26], [8, 44], 1.8, 1.4, FOSSIL_DARK, { outline: 0.7 }),
+      limb([5, 45], [-4, 61], 3.2, 2.8, FOSSIL, DINO_LINE),
+      ellipse(-11, 25, 4.8, 4.4, FOSSIL, { outline: 0.9 }),
+      ...([[-22, 63], [-14, 66], [5, 66]] as const).flatMap(([x, y]) => [
+        limb([-4, 61], [x, y], 2.6, 2, FOSSIL, { outline: 0.8, shadow: 1.2 }),
+        limb([x, y], [x + Math.sign(x) * 5, y + 2.4], 1.9, 0.5, TOOTH, { outline: 0.6 }),
+      ]),
+    ],
+  },
+  'dino-skull': {
+    frame: { left: -82, top: -44, width: 98, height: 62 },
+    parts: () => [
+      ...teeth([-70, -63.5, -57, -50.5, -44, -37.5, -31, -25], -2, 14),
+      polygon(
+        [
+          [9, -5], [12, -26], [-3, -37], [-21, -38], [-34, -32], [-55, -29],
+          [-70, -22], [-77, -11], [-74, -1], [-48, 1], [-24, 0], [-8, 6], [4, 5],
+        ],
+        FOSSIL,
+        { ...DINO_LINE, round: 8 },
+      ),
+      // 가벼운 머리뼈의 구멍들
+      ellipse(DINO_EYE[0], DINO_EYE[1], 8.2, 8, HOLLOW, { outline: 1 }),
+      polygon([[-31, -22], [-48, -21], [-53, -9], [-34, -7]], HOLLOW, { round: 3 }),
+      ellipse(-67, -16, 4.4, 3.2, HOLLOW),
+      ellipse(0, -19, 4.6, 8.4, HOLLOW),
+      ellipse(-14, -7, 4.8, 3.6, HOLLOW),
+      limb([-36, -33], [-10, -35], 3.4, 2.8, FOSSIL, DINO_LINE),
+      limb([-73, -5], [-26, -4], 1.6, 1.6, FOSSIL_DARK, { shadow: 1 }),
+    ],
+  },
+  'dino-jaw': {
+    frame: { left: -78, top: -10, width: 90, height: 32 },
+    parts: () => [
+      ...teeth([-65, -58.5, -52, -45.5, -39, -32.5], 6, -11),
+      polygon(
+        [[5, -3], [6, 6], [-12, 14], [-40, 14], [-64, 13], [-72, 7], [-69, 3], [-40, 5], [-20, 2]],
+        FOSSIL,
+        { ...DINO_LINE, round: 5 },
+      ),
+      ellipse(-13, 7, 5, 2.4, HOLLOW),
+    ],
+  },
+  'dino-eyes-calm': { frame: DINO_EYE_FRAME, parts: () => dinoEye('calm') },
+  'dino-eyes-rage': { frame: DINO_EYE_FRAME, parts: () => dinoEye('rage') },
+  'dino-eyes-hurt': { frame: DINO_EYE_FRAME, parts: () => dinoEye('hurt') },
+} satisfies Partial<Record<EnemyPart, { frame: Frame; parts: () => readonly Part[] }>>;
 
 const WING_TIPS: readonly Point[] = [[112, -42], [104, -10], [88, 20], [58, 34], [22, 30]];
 
@@ -211,6 +344,7 @@ export const ENEMY_ART: Readonly<Record<EnemyPart, { frame: Frame; parts: () => 
   'dragon-eyes-calm': { frame: DRAGON_EYE_FRAME, parts: () => eyes('calm', DRAGON_EYES) },
   'dragon-eyes-rage': { frame: DRAGON_EYE_FRAME, parts: () => eyes('rage', DRAGON_EYES) },
   'dragon-eyes-hurt': { frame: DRAGON_EYE_FRAME, parts: () => eyes('hurt', DRAGON_EYES) },
+  ...DINO_ART,
 };
 
 export function paintEnemyPart(part: EnemyPart, density: number): HTMLCanvasElement {

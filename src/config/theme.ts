@@ -28,6 +28,13 @@ export const COLORS = {
   overdrive: 0xffb020,
   flame: 0xff7a1a,
   rage: 0xff1f3d,
+  /** 화석 공룡의 갈비뼈 안쪽에서 새어 나오는 빛 */
+  fossilGlow: 0xff2a10,
+  skillReady: 0xffd166,
+  heal: 0x80ed99,
+  healLight: 0xd8ffe2,
+  boneShard: 0xe0d2ae,
+  boneShardDark: 0x8a7350,
   lampLight: 0xffe296,
   enemyShard: 0xc23a40,
   enemyShardDark: 0x5e1a24,
@@ -266,6 +273,37 @@ export const ENEMY = {
   flamePuffs: 18,
 } as const;
 
+/** 화면 오른쪽의 스킬 버튼. x와 y는 버튼 가운데, 나머지는 버튼 가운데를 기준으로 잰다 */
+export const SKILL_BAR = {
+  x: 324,
+  firstY: 366,
+  gap: 68,
+  width: 68,
+  height: 62,
+  backAlpha: 0.88,
+  disabledAlpha: 0.42,
+  iconX: -15,
+  iconY: -7,
+  iconSize: 32,
+  nameY: 21,
+  nameSize: 11,
+  costX: 9,
+  costGap: 18,
+  costSize: 12,
+  oreSize: 13,
+  oreToText: 15,
+  shadeWidth: 34,
+  shadeAlpha: 0.6,
+  secondsSize: 22,
+} as const;
+
+/** 스킬을 쓸 때의 연출 */
+export const SKILL_EFFECT = {
+  drill: { spins: 4, spinMs: 560, shards: 40, shardSize: 9 },
+  heal: { ms: 650, size: 150, shards: 12 },
+  slash: { ms: 320, size: 250, textSize: 40, angle: 26 },
+} as const;
+
 /** intensity는 화면 크기에 대한 비율. 일반 타격 < 크리티컬 < 연쇄 파쇄 < 용암 < 화염 < TNT 순으로 세다 */
 export const SHAKE = {
   hit: { ms: 50, intensity: 0.0016 },
@@ -273,6 +311,8 @@ export const SHAKE = {
   flame: { ms: 240, intensity: 0.014 },
   critical: { ms: 90, intensity: 0.004 },
   chain: { ms: 160, intensity: 0.008 },
+  drill: { ms: 480, intensity: 0.009 },
+  slash: { ms: 200, intensity: 0.011 },
   lava: { ms: 200, intensity: 0.011 },
   tnt: { ms: 340, intensity: 0.02 },
 } as const;
@@ -319,16 +359,16 @@ export const SETTINGS_WINDOW = {
 
 /** 첫 판에만 나오는 안내 */
 export const GUIDE_WINDOW = {
-  top: 110,
+  top: 64,
   width: 336,
-  height: 420,
-  titleY: 144,
-  firstRowY: 192,
+  height: 512,
+  titleY: 98,
+  firstRowY: 146,
   rowGap: 92,
   iconX: 46,
   iconSize: 48,
   textX: 82,
-  button: { x: 180, y: 488, width: 220, height: 56 },
+  button: { x: 180, y: 534, width: 220, height: 56 },
 } as const;
 
 export const BURST = {

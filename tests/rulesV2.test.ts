@@ -18,6 +18,8 @@ it('8장 규칙이 모두 켜져 있다', () => {
     'layerNamesAndMusic',
     'rankingFlags',
     'versionedRanking',
+    'skills',
+    'fossilDino',
   ]);
 });
 

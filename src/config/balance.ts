@@ -3,6 +3,11 @@
 
 export type Material = 'stone' | 'silver' | 'gold';
 export type GearTier = 'basic' | 'stone' | 'silver' | 'gold';
+export type SkillKind = 'drill' | 'heal' | 'slash';
+
+export const GEAR_MATERIALS: readonly Material[] = ['stone', 'silver', 'gold'];
+/** 화면에 놓인 순서. PC에서는 차례로 숫자 1, 2, 3이다 */
+export const SKILL_ORDER: readonly SkillKind[] = ['drill', 'heal', 'slash'];
 
 /** 낮은 등급부터 순서대로 */
 export const GEAR_TIERS: readonly GearTier[] = ['basic', 'stone', 'silver', 'gold'];
@@ -136,8 +141,8 @@ export const CENTIPEDE = {
   interval: { min: 70, max: 130 },
   /** 8-5에서 처치 회복을 없앴다 */
   healOnKill: 0,
-  /** 용의 고정 등장 깊이와 겹치면 미루는 거리(m) */
-  delayOnDragonDepth: 1,
+  /** 용과 화석 공룡의 고정 등장 깊이와 겹치면 미루는 거리(m) */
+  delayOnFixedDepth: 1,
 } as const;
 
 export const DRAGON = {
@@ -147,6 +152,9 @@ export const DRAGON = {
   randomChance: 0.25,
   healOnKill: 0,
 } as const;
+
+/** 8-5. 가장 강한 빌런. 정해진 깊이마다 나온다 */
+export const DINO = { firstDepth: 750, everyMeters: 500, healOnKill: 0 } as const;
 
 // ── 5장. 랭킹 ───────────────────────────────────
 export const RANKING = {
@@ -163,10 +171,10 @@ export const RANKING = {
   rateLimit: { perClient: 10, clientWindowMinutes: 10, total: 120, totalWindowMinutes: 1 },
 } as const;
 
-// ── 8장. 6단계 확장 규칙 (규칙 버전 3) ──────────
+// ── 8장. 6단계 확장 규칙 (규칙 버전 4) ──────────
 // enabled가 false인 규칙은 아직 게임에 적용하지 않은 것이다.
 export const RULES_V2 = {
-  version: 3,
+  version: 4,
 
   enabled: {
     critical: true,
@@ -183,6 +191,8 @@ export const RULES_V2 = {
     layerNamesAndMusic: true,
     rankingFlags: true,
     versionedRanking: true,
+    skills: true,
+    fossilDino: true,
   },
 
   // 8-2. 크리티컬, 피버, 연쇄 파쇄
@@ -252,8 +262,16 @@ export const RULES_V2 = {
       hp: { base: 216, perMeter: 0.9 },
       attack: { base: 14, perMeter: 0.02 },
     },
+    dino: {
+      hp: { base: 260, perMeter: 1 },
+      attack: { base: 16, perMeter: 0.022 },
+    },
     rage: { belowHpRatio: 0.3, attackIntervalMs: 1500 },
-    dragonFlame: { everyAttacks: 3, damageMultiplier: 1.5 },
+    /** everyAttacks번째 공격마다 불을 뿜는다. 지네는 뿜지 않는다 */
+    flames: {
+      dragon: { everyAttacks: 3, damageMultiplier: 1.5 },
+      dino: { everyAttacks: 2, damageMultiplier: 1.5 },
+    },
   },
 
   // 8-6. 장비 외형. 내구도가 이 비율 이하가 될 때마다 균열이 늘어난다
@@ -273,7 +291,14 @@ export const RULES_V2 = {
     warningMs: 10_000,
     /** 직접 깬 광석에서 재료를 얻었을 때 */
     oreBonus: { chance: 0.012, ms: 3000 },
-    killBonusMs: { centipede: 15_000, dragon: 30_000 },
+    killBonusMs: { centipede: 15_000, dragon: 30_000, dino: 30_000 },
+  },
+
+  // 8-12. 스킬. 세 자원을 함께 쓴다
+  skills: {
+    drill: { cost: { stone: 30, silver: 20, gold: 10 }, cooldownMs: 15_000, blocks: 10 },
+    heal: { cost: { stone: 20, silver: 30, gold: 12 }, cooldownMs: 15_000, hp: 20 },
+    slash: { cost: { stone: 40, silver: 20, gold: 15 }, cooldownMs: 15_000, maxHpRatio: 0.3 },
   },
 } as const;
 
@@ -282,7 +307,7 @@ export const RULES_V2 = {
 export const BALANCE_TARGETS = [
   { tapsPerSecond: 3, medianDepth: 100, diamondRate: 0 },
   { tapsPerSecond: 5, medianDepth: 296, diamondRate: 0 },
-  { tapsPerSecond: 7, medianDepth: 574, diamondRate: 0 },
+  { tapsPerSecond: 7, medianDepth: 583, diamondRate: 0 },
 ] as const;
 
 export const BALANCE_CHECK = {
@@ -291,4 +316,6 @@ export const BALANCE_CHECK = {
   repairRatios: [0.05, 0.1],
   /** 장비를 만들지 않는 판을 잴 때의 연타 속도 */
   bareTapsPerSecond: 7,
+  /** 자동 플레이는 적의 남은 체력이 검기 피해의 이 비율을 넘을 때만 검기를 쓴다 */
+  slashWorthRatio: 0.8,
 } as const;

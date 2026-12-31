@@ -9,7 +9,7 @@ import { addText, setupCamera } from '../ui/view';
 const CENTER_X = SCREEN.width / 2;
 const DEPTH_STEPS = [-100, -10, 10, 100];
 /** 적이나 다이아몬드를 바로 확인하기 좋은 깊이 */
-const DEPTH_PRESETS = [0, 98, 498, 998, 1100];
+const DEPTH_PRESETS = [0, 98, 498, 748, 998, 1100];
 
 /** 시작 깊이와 장비를 정하는 테스트 화면. 개발 모드에서만 등록되고 배포 빌드에는 없다 */
 export class DevScene extends Phaser.Scene {

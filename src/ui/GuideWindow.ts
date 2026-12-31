@@ -24,6 +24,11 @@ const TIPS: readonly { icon: string; title: string; body: string }[] = [
     title: '수리와 임계 돌파',
     body: `내구도가 ${overdrive.maxDurabilityRatio * 100}% 이하면 피해가 ${overdrive.damageMultiplier}배!\n수리할지, 부서질 때까지 쓸지 골라요`,
   },
+  {
+    icon: TEXTURE.skill('drill'),
+    title: '스킬',
+    body: '돌, 은, 금이 모두 모이면 오른쪽 버튼이\n켜져요. PC에서는 숫자 1, 2, 3이에요',
+  },
 ];
 
 /** 첫 판에만 나오는 안내. 닫을 때까지 게임은 시작되지 않는다 */

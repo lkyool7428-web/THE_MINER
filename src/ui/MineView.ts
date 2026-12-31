@@ -17,10 +17,12 @@ import {
   ROCK_LIGHT,
   SHADE,
   SHARDS,
+  SKILL_EFFECT,
   SPARKLE,
   WORLD,
 } from '../config/theme';
 import { isFever } from '../core/burst';
+import type { EnemyKind } from '../core/combat';
 import type { GearSlot } from '../core/gear';
 import type { Goal } from '../core/goals';
 import { hasTierPenalty, isOre, isSpecial, type Block, type BlockKind } from '../core/mining';
@@ -48,6 +50,7 @@ const ROWS_ABOVE = Math.ceil((WORLD.groundY - HUD.height) / SIZE) + 1;
 const MAX_FALL = Math.max(
   RULES_V2.specialBlocks.tnt.fallMeters,
   RULES_V2.specialBlocks.lava.fallMeters,
+  RULES_V2.skills.drill.blocks,
   ...RULES_V2.chainBreak.blocksByStep,
 );
 const FIRST_ROW = -ROWS_ABOVE - MAX_FALL + 1;
@@ -102,6 +105,8 @@ export class MineView {
   private readonly damageText: FloatingText;
   private readonly shards: Shards;
   private readonly flash: Phaser.GameObjects.Rectangle;
+  /** 치료할 때 광부를 감싸는 빛 */
+  private readonly healGlow: Phaser.GameObjects.Image;
   private readonly feverTint: Phaser.GameObjects.Rectangle;
   private readonly feverFrame: Phaser.GameObjects.Rectangle;
   private fever = false;
@@ -190,6 +195,11 @@ export class MineView {
       .setVisible(false);
 
     this.miner = new MinerView(scene);
+    this.healGlow = scene.add
+      .image(MINER.x, WORLD.groundY - 34, TEXTURE.glow)
+      .setTint(COLORS.heal)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setAlpha(0);
 
     const barWidth = SIZE - WORLD.blockBarInset * 2;
     const barY = WORLD.groundY + SIZE - WORLD.blockBarInset - WORLD.blockBarHeight;
@@ -321,12 +331,34 @@ export class MineView {
     if (fallen > 0) this.playDescend(fallen);
   }
 
-  /** 칼에 맞은 적에게서 튀는 조각 */
-  playEnemyShards(defeated: boolean): void {
+  /** 회전 드릴. depth는 쓰기 전의 깊이 */
+  playDrill(fallen: number, depth: number): void {
+    const { shards, shardSize } = SKILL_EFFECT.drill;
+    this.miner.spin();
+    this.shards.burst(CENTER_X, WORLD.groundY + 4, shards, shardSize, getShardLook('soil', depth));
+    this.playDescend(fallen);
+  }
+
+  playHeal(): void {
+    const { ms, size, shards } = SKILL_EFFECT.heal;
+    this.scene.tweens.killTweensOf(this.healGlow);
+    this.healGlow.setDisplaySize(size, size).setAlpha(getSettings().reduceFlash ? 0.5 : 1);
+    this.scene.tweens.add({ targets: this.healGlow, alpha: 0, duration: ms });
+    this.shards.burst(MINER.x, WORLD.groundY - 20, shards, SHARDS.size, {
+      shape: 'drop',
+      colors: [COLORS.heal, COLORS.healLight],
+    });
+  }
+
+  /** 맞은 적에게서 튀는 조각 */
+  playEnemyShards(kind: EnemyKind, defeated: boolean): void {
     const { enemyHurt, enemyDefeated } = SHARDS.counts;
     this.shards.burst(CENTER_X, ENEMY.y - 14, defeated ? enemyDefeated : enemyHurt, SHARDS.size, {
       shape: 'rock',
-      colors: [COLORS.enemyShard, COLORS.lavaLight, COLORS.enemyShardDark],
+      colors:
+        kind === 'dino'
+          ? [COLORS.boneShard, COLORS.boneShardDark, COLORS.lava]
+          : [COLORS.enemyShard, COLORS.lavaLight, COLORS.enemyShardDark],
     });
   }
 
